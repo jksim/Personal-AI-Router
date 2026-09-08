@@ -306,8 +306,8 @@ func TestTelemetryDispatch_RollupIsVendorBlindAndKeepsAccelerators(t *testing.T)
 	f := newDiscoveryPeerFixture(t, "mixed-node")
 	f.discover(t)
 	f.info.GPUs = []GPUInfo{
-		{Name: "NVIDIA RTX A4500", UtilizationPercent: 12},
-		{Name: "Qualcomm Cloud AI PCIe Ultra", UtilizationPercent: 91},
+		{Name: "NVIDIA RTX A4500", Vendor: "nvidia", Kind: "gpu", UtilizationPercent: 12},
+		{Name: "Qualcomm Cloud AI PCIe Ultra", Vendor: "qualcomm", Kind: "accelerator", DeviceID: "qaic:serial:1", UtilizationPercent: 91},
 		{Name: "", UtilizationPercent: 40},
 	}
 	var output bytes.Buffer
