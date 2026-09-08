@@ -297,3 +297,42 @@ func TestTelemetryRetryGateRemoveRediscover_PreservesActiveClaim(t *testing.T) {
 	_, ok = gate.claim("node-a", targetKey, now)
 	require.True(t, ok, "removed attempt's late failure backed off the re-discovered node")
 }
+
+// The node's utilization is the busiest device, whatever its vendor. On a
+// mixed host, a skipped non-NVIDIA device would advertise the node as idle and
+// attract work it cannot take. The accelerator's vendor and kind must also
+// survive the authenticated read into the directory and the node-info snapshot.
+func TestTelemetryDispatch_RollupIsVendorBlindAndKeepsAccelerators(t *testing.T) {
+	f := newDiscoveryPeerFixture(t, "6f0d5a52-3a0e-4d6b-9c1b-2f3f0c7f9b11")
+	f.discover(t)
+	f.info.GPUs = []GPUInfo{
+		{Name: "NVIDIA RTX A4500", UtilizationPercent: 12},
+		{Name: "Qualcomm Cloud AI PCIe Ultra", UtilizationPercent: 91},
+		{Name: "", UtilizationPercent: 40},
+	}
+	var output bytes.Buffer
+	f.daemon.codec = NewCodec(&output)
+
+	f.daemon.refreshTelemetryOnce(t.Context())
+
+	var telemetry noderec.NodeTelemetry
+	var snapshot noderec.NodeInfoEvent
+	decoder := json.NewDecoder(&output)
+	for decoder.More() {
+		var message Message
+		require.NoError(t, decoder.Decode(&message))
+		switch message.Method {
+		case noderec.NotifyNodeTelemetry:
+			require.NoError(t, json.Unmarshal(message.Params, &telemetry))
+		case noderec.NotifyNodeInfo:
+			require.NoError(t, json.Unmarshal(message.Params, &snapshot))
+		}
+	}
+	// 91 is the non-NVIDIA device. Preferring NVIDIA would give 12; skipping
+	// the unnamed adapter would not change the max but is the same mistake.
+	assert.Equal(t, uint32(91), telemetry.GPUUtilizationPct)
+	assert.Equal(t, f.info.GPUs, snapshot.Info.GPUs)
+	node, present := f.daemon.dir.get("6f0d5a52-3a0e-4d6b-9c1b-2f3f0c7f9b11")
+	require.True(t, present)
+	assert.Equal(t, f.info.GPUs, node.GPUs)
+}
