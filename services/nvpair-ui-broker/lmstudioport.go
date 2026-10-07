@@ -23,6 +23,9 @@ const (
 // against. See ollamaProxyProfile.
 var lmstudioProxyProfile = mustEngineProxyProfile("lmstudio")
 
+// maxProxyProfile is MAX's facade, which a manual node's MAX probe bridges to.
+var maxProxyProfile = mustEngineProxyProfile("max")
+
 // planManagedLMStudioPorts plans LM Studio's managed ports. LM Studio is a
 // managed engine — engine-manager may stop and reposition its identified
 // command-mode runtime while it is running — so the shared policy moves the

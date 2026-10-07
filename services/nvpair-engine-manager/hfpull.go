@@ -616,7 +616,7 @@ func (e *Executor) pullHFModel(ctx context.Context, st *engineState, engine, mod
 	args = append(args, "--cache-dir", hubDir)
 	var tailMu sync.Mutex
 	var tail []string
-	proc, err := startManagedProc(tool, args, env.toolEnv(), func(_, line string) {
+	proc, err := startManagedProc(tool, args, env.toolEnv(), "", func(_, line string) {
 		if line = strings.TrimSpace(line); line != "" {
 			tailMu.Lock()
 			defer tailMu.Unlock()

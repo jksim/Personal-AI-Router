@@ -112,7 +112,7 @@ func TestBundledLlamaCPP_DisablesCORSByDefault(t *testing.T) {
 func TestBundledManifests_DeclareReviewedNetworkingControls(t *testing.T) {
 	reg := loadWithOverrides(t, t.TempDir())
 	// Adding a bundled engine requires an explicit networking review and cases.
-	wantEngines := []string{"llamacpp", "lmstudio", "ollama", "vllm"}
+	wantEngines := []string{"llamacpp", "lmstudio", "max", "ollama", "vllm"}
 	names := reg.Names()
 	slices.Sort(names)
 	assert.Equal(t, wantEngines, names, "review networking controls for every bundled engine")
@@ -140,6 +140,17 @@ func TestBundledManifests_DeclareReviewedNetworkingControls(t *testing.T) {
 					require.Equal(t, []LaunchControl{{Value: "{server.host}", Flags: []string{"--host"}}, {Value: "{server.port}", Flags: []string{"--port"}}}, policy.Controls, "incomplete vLLM controls")
 					valid = []string{"--host 127.0.0.1 --port 23456", "--host=127.0.0.1 --port=23456", "--port 23456 --model Qwen/Qwen2.5-0.5B-Instruct"}
 					invalid = []string{"--host 0.0.0.0", "--host=::", "--port 0", "--port 65536", "--port", "--port 23456 --port 23457", "-- --host 0.0.0.0"}
+				case "max":
+					// MAX takes its port as a flag or env var and its bind
+					// address only from the environment — it registers no
+					// --host flag. It also ships no CORS middleware, so there
+					// is no browser-access policy to make editable; the absence
+					// of a cors control here is the reviewed answer, not an
+					// omission.
+					require.Equal(t, []string{"serve"}, policy.FixedArgs, "MAX startup subcommand is not fixed")
+					require.Equal(t, []LaunchControl{{Value: "{server.port}", Flags: []string{"--port"}, Env: []string{"MAX_SERVE_PORT"}}, {Value: "{server.host}", Env: []string{"MAX_SERVE_HOST"}}}, policy.Controls, "incomplete MAX controls")
+					valid = []string{"--port 23456", "--port=23456", "MAX_SERVE_PORT=23456", `"--port" "23456"`, "--port 23456 --model Qwen/Qwen2.5-0.5B-Instruct"}
+					invalid = []string{"--port 0", "--port 65536", "--port", "--port no", "MAX_SERVE_HOST=0.0.0.0", "MAX_SERVE_HOST=::", "MAX_SERVE_PORT=0", "--port 23456 --port 23457"}
 				default:
 					require.Equal(t, []LaunchControl{{Value: "{server.host}:{server.port}", Env: []string{"OLLAMA_HOST"}}, {Value: "{cors.origins}", Env: []string{"OLLAMA_ORIGINS"}}}, policy.Controls, "incomplete Ollama controls")
 					valid = []string{`OLLAMA_HOST="127.0.0.1:23456"`, `OLLAMA_HOST='127.0.0.1:23456'`, "OLLAMA_HOST=127.0.0.1:23456"}

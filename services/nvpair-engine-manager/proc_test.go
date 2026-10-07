@@ -78,7 +78,7 @@ func TestManagedProcStop_KillsHelpersTheMainProcessLeftBehind(t *testing.T) {
 	// else would ever notice the helper.
 	script := `trap 'exit 0' TERM; (trap '' TERM; exec sleep 300 >/dev/null 2>&1) & echo $!; while true; do sleep 0.1; done`
 	childPID := make(chan int, 1)
-	proc, err := startManagedProc("sh", []string{"-c", script}, nil, func(stream, line string) {
+	proc, err := startManagedProc("sh", []string{"-c", script}, nil, "", func(stream, line string) {
 		if pid, err := strconv.Atoi(strings.TrimSpace(line)); err == nil && stream == "stdout" {
 			select {
 			case childPID <- pid:
@@ -114,7 +114,7 @@ func TestManagedProcStop_ForceKillsAProcessThatIgnoresTheGracefulSignal(t *testi
 
 	script := `trap '' TERM; (trap '' TERM; exec sleep 300) & echo $!; while true; do sleep 1; done`
 	childPID := make(chan int, 1)
-	proc, err := startManagedProc("sh", []string{"-c", script}, nil, func(stream, line string) {
+	proc, err := startManagedProc("sh", []string{"-c", script}, nil, "", func(stream, line string) {
 		if pid, err := strconv.Atoi(strings.TrimSpace(line)); err == nil && stream == "stdout" {
 			select {
 			case childPID <- pid:
@@ -229,7 +229,7 @@ func TestStartManagedProc_FindsToolsInTheEnginesVirtualEnvironment(t *testing.T)
 
 	var mu sync.Mutex
 	var lines []string
-	proc, err := startManagedProc(filepath.Join(bin, "engine"), nil, nil, func(_, line string) {
+	proc, err := startManagedProc(filepath.Join(bin, "engine"), nil, nil, "", func(_, line string) {
 		mu.Lock()
 		defer mu.Unlock()
 		lines = append(lines, line)

@@ -160,13 +160,21 @@ var modelWires = map[string]modelWire{
 		"delete": modelOnly("delete_model"),
 		"pull":   modelOnly("pull_model"),
 	},
+	// MAX serves one model per process, the same as vLLM.
+	engines.NameMax: {
+		"load":   modelOnly("load_model"),
+		"unload": modelOnly("unload_model"),
+		"delete": modelOnly("delete_model"),
+		"pull":   modelOnly("pull_model"),
+	},
 }
 
 // pullsWhileStopped are the engines whose download does not go through their
-// server: vLLM downloads into the Hugging Face cache with its own tool. It
-// mirrors the desktop's modelOpsWhenStopped capability.
+// server: vLLM and MAX download into the Hugging Face cache with their own
+// tool. It mirrors the desktop's modelOpsWhenStopped capability.
 var pullsWhileStopped = map[string]bool{
 	engines.NameVLLM: true,
+	engines.NameMax:  true,
 }
 
 // downloadExamples show what a download name looks like for each engine. The
@@ -177,6 +185,7 @@ var downloadExamples = map[string]string{
 	engines.NameLMStudio: "lmstudio-community/Qwen3-8B-GGUF",
 	engines.NameLlamaCPP: "ggml-org/gemma-3-1b-it-GGUF:Q4_K_M",
 	engines.NameVLLM:     "Qwen/Qwen3.5-4B",
+	engines.NameMax:      "HuggingFaceTB/SmolLM2-135M-Instruct",
 }
 
 // downloadPrompt is the placeholder for the download-by-name field, with an

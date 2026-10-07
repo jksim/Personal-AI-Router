@@ -21,7 +21,7 @@ func startTermIgnoringProcess(t *testing.T) *managedProc {
 	script := `trap '' TERM
 : > "$1"
 while :; do sleep 1; done`
-	proc, err := startManagedProc("/bin/sh", []string{"-c", script, "stubborn-engine", ready}, nil, nil)
+	proc, err := startManagedProc("/bin/sh", []string{"-c", script, "stubborn-engine", ready}, nil, "", nil)
 	require.NoError(t, err, "start term-ignoring process")
 	t.Cleanup(func() {
 		select {

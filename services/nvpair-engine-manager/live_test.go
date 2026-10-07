@@ -297,3 +297,11 @@ func downloadTo(t *testing.T, url string) string {
 	require.NoError(t, err)
 	return f.Name()
 }
+
+// liveConfigSubdir mirrors nvpair-shared/appdir's two-level vendor/product
+// layout, which is what the manager resolves its override dir to under the
+// HOME/XDG base these tests point at.
+//
+// It replaces an undefined configSubdir that left the whole `live` build tag
+// uncompilable, so none of these tests could run at all.
+const liveConfigSubdir = "Nvidia Corporation/Personal AI Router"

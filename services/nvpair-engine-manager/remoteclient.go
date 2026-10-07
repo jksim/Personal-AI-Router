@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"nvpair-shared/engines"
@@ -75,7 +76,10 @@ func waitsForEngineReadiness(path, engine string) bool {
 	// vLLM's load_model restarts the engine on the new model and replies once
 	// it is ready.
 	if path == controlLoadPath {
-		return engine == "ollama" || engine == "vllm"
+		// Keyed off whether the engine's load path restarts it, not off a name:
+		// Ollama pulls-and-loads inside a running server, and an engine with a
+		// launch_model action relaunches. Both answer only once ready again.
+		return engine == "ollama" || loadRestartsEngine(engine)
 	}
 	return path == controlStartPath || path == controlDeletePath || path == controlCancelPullPath
 }
@@ -271,3 +275,33 @@ func (c *remoteClient) stream(
 	}
 	return result, nil
 }
+
+// loadRestartsEngine reports whether loading a model on this engine restarts
+// it, which is what makes a remote load outlive the ordinary header budget.
+// It is derived from the bundled manifests: an engine with a launch_model
+// action serves one model per process, so loading is relaunching.
+func loadRestartsEngine(engine string) bool {
+	restartingLoadOnce.Do(func() {
+		restartingLoad = map[string]bool{}
+		reg := NewRegistry()
+		if err := reg.LoadFS(bundledManifests, "manifests"); err != nil {
+			return
+		}
+		for _, name := range reg.Names() {
+			m, ok := reg.Get(name)
+			if !ok {
+				continue
+			}
+			if _, ok := m.HostPlatform(); !ok {
+				continue
+			}
+			restartingLoad[name] = modelLaunchFlag(m) != ""
+		}
+	})
+	return restartingLoad[engine]
+}
+
+var (
+	restartingLoadOnce sync.Once
+	restartingLoad     map[string]bool
+)
