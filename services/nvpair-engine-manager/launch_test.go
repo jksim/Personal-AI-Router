@@ -230,7 +230,7 @@ func TestLaunchText_ReachesChildLiterally(t *testing.T) {
 	require.NoError(t, err)
 	parsed, err := parseLaunchText(text)
 	require.NoError(t, err)
-	proc, err := startManagedProc(parsed[0], parsed[1:], nil, nil)
+	proc, err := startManagedProc(parsed[0], parsed[1:], nil, "", nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { proc.stop(0) })
 	select {

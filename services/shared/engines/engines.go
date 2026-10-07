@@ -135,6 +135,7 @@ const (
 	NameLMStudio = "lmstudio"
 	NameLlamaCPP = "llamacpp"
 	NameVLLM     = "vllm"
+	NameMax      = "max"
 )
 
 // all is the ordered engine set. Ollama is first; see the package comment.
@@ -171,6 +172,15 @@ var all = []Engine{
 		FacadePort:       8000,
 		EnginePortBase:   8001,
 		PortFile:         "vllm-proxy-port.json",
+	},
+	{
+		Name:             NameMax,
+		LoadOnRequest:    true,
+		DisplayName:      "MAX",
+		DiscoveryService: noderec.ServiceMax,
+		FacadePort:       8200,
+		EnginePortBase:   8201,
+		PortFile:         "max-proxy-port.json",
 	},
 }
 

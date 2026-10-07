@@ -93,9 +93,15 @@ type ManualNodeStatus struct {
 	// LM Studio is probed on its default OpenAI-API port the same way Ollama
 	// is on 11434, so a manually-added node running LM Studio can be bridged
 	// into lmstudio-proxy by a supervising broker.
-	LMStudioUp     bool        `json:"lmstudio_up"`
-	LMStudioPort   int         `json:"lmstudio_port"`
-	LMStudioModels []string    `json:"lmstudio_models,omitempty"`
+	LMStudioUp     bool     `json:"lmstudio_up"`
+	LMStudioPort   int      `json:"lmstudio_port"`
+	LMStudioModels []string `json:"lmstudio_models,omitempty"`
+	// MAX is probed on its default OpenAI-API port the same way, so a manually
+	// added node running MAX can be bridged into max-proxy by a supervising
+	// broker.
+	MaxUp          bool        `json:"max_up"`
+	MaxPort        int         `json:"max_port"`
+	MaxModels      []string    `json:"max_models,omitempty"`
 	NodeInfoUp     bool        `json:"node_info_up"`
 	NodeInfoPort   int         `json:"node_info_port"`
 	TLSEnabled     bool        `json:"tls_enabled,omitempty"`
@@ -131,6 +137,9 @@ func (s ManualNodeStatus) sameAvailability(other ManualNodeStatus) bool {
 		s.LMStudioUp == other.LMStudioUp &&
 		s.LMStudioPort == other.LMStudioPort &&
 		slices.Equal(s.LMStudioModels, other.LMStudioModels) &&
+		s.MaxUp == other.MaxUp &&
+		s.MaxPort == other.MaxPort &&
+		slices.Equal(s.MaxModels, other.MaxModels) &&
 		s.NodeInfoUp == other.NodeInfoUp &&
 		s.NodeInfoPort == other.NodeInfoPort &&
 		s.TLSEnabled == other.TLSEnabled &&
@@ -440,6 +449,7 @@ func (m *Manager) probeNode(entry ManualEntry) {
 
 	ollamaUp, ollamaModels := m.probeOllama(addr, 11434)
 	lmStudioUp, lmStudioModels := m.probeLMStudio(addr, lmStudioPort)
+	maxUp, maxModels := m.probeMax(addr, maxPort)
 
 	// The entry selects a port, not a protocol: even the default 14318 is
 	// probed with pinned HTTPS, never through the public HTTP hardware path.
@@ -488,6 +498,9 @@ func (m *Manager) probeNode(entry ManualEntry) {
 		LMStudioUp:           lmStudioUp,
 		LMStudioPort:         lmStudioPort,
 		LMStudioModels:       lmStudioModels,
+		MaxUp:                maxUp,
+		MaxPort:              maxPort,
+		MaxModels:            maxModels,
 		NodeInfoUp:           nodeInfoUp,
 		NodeInfoPort:         nodeInfoPort,
 		TLSEnabled:           entry.TLSPort > 0,
@@ -514,7 +527,7 @@ func (m *Manager) probeNode(entry ManualEntry) {
 	if newStatus.NodeInfoUp && (newStatus.DiscoveryRecordID == "" || newStatus.DiscoveryRecordID != m.mesh.PeerRecordID(newStatus.HostUUID)) {
 		newStatus = newStatus.withoutVerification()
 	}
-	reachable := newStatus.OllamaUp || newStatus.LMStudioUp || newStatus.NodeInfoUp
+	reachable := newStatus.OllamaUp || newStatus.LMStudioUp || newStatus.MaxUp || newStatus.NodeInfoUp
 
 	prev := tn.status
 	prevFails := tn.consecutiveFails

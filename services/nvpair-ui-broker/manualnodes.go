@@ -24,7 +24,7 @@ import (
 // broker needs. Its JSON tags match the producer's so node/discovered|
 // updated|removed payloads unmarshal straight into it (the GPU/CPU/memory
 // sub-objects reuse the broker's discovery types, whose tags are identical).
-// The ollama_* / lmstudio_* fields drive the per-engine manual→proxy bridge
+// The ollama_* / lmstudio_* / max_* fields drive the per-engine manual→proxy bridge
 // (bridgeManualNode); the rest project into the discovery store via
 // manualToEnriched.
 type manualNodeStatus struct {
@@ -38,6 +38,9 @@ type manualNodeStatus struct {
 	LMStudioUp           bool                         `json:"lmstudio_up"`
 	LMStudioPort         int                          `json:"lmstudio_port"`
 	LMStudioModels       []string                     `json:"lmstudio_models,omitempty"`
+	MaxUp                bool                         `json:"max_up"`
+	MaxPort              int                          `json:"max_port"`
+	MaxModels            []string                     `json:"max_models,omitempty"`
 	NodeInfoPort         int                          `json:"node_info_port"`
 	GPUs                 []GPUInfo                    `json:"gpus"`
 	CPU                  *CPUInfo                     `json:"cpu"`
@@ -261,7 +264,7 @@ func manualToEnriched(s manualNodeStatus, receivedAt time.Time) EnrichedNode {
 		HostUUID:             hostUUID,
 		Host:                 s.Address,
 		Port:                 s.NodeInfoPort,
-		Models:               mergeModels(s.OllamaModels, s.LMStudioModels),
+		Models:               mergeModels(s.OllamaModels, s.LMStudioModels, s.MaxModels),
 		ModelsByEngine:       manualModelsByEngine(s),
 	}
 	if s.IdentityVerification == noderec.IdentityPinned {
@@ -296,7 +299,7 @@ func manualToEnriched(s manualNodeStatus, receivedAt time.Time) EnrichedNode {
 
 // manualModelsByEngine builds the per-engine attribution for a manual node from
 // the per-engine lists the prober already collected, keyed by the same
-// engine-manager engine names discovered nodes use ("ollama", "lmstudio") so the
+// engine-manager engine names discovered nodes use ("ollama", "lmstudio", "max") so the
 // two discovery sources present ModelsByEngine identically. An engine with no
 // models adds no key; returns nil when neither engine reports any.
 func manualModelsByEngine(s manualNodeStatus) map[string][]string {
@@ -306,6 +309,9 @@ func manualModelsByEngine(s manualNodeStatus) map[string][]string {
 	}
 	if len(s.LMStudioModels) > 0 {
 		byEngine["lmstudio"] = s.LMStudioModels
+	}
+	if len(s.MaxModels) > 0 {
+		byEngine["max"] = s.MaxModels
 	}
 	if len(byEngine) == 0 {
 		return nil
@@ -367,7 +373,8 @@ type manualProxyBridge struct {
 
 // bridgeManualNode keeps every supervised proxy's manual-node set in step with
 // a manual node's per-engine reachability: a node whose Ollama is up is bridged
-// into ollama-proxy and one whose LM Studio is up into lmstudio-proxy
+// into ollama-proxy, one whose LM Studio is up into lmstudio-proxy, one whose
+// MAX is up into max-proxy
 // (idempotent — each proxy upserts on a repeat), while an engine that is not
 // (or no longer) reachable is removed from its proxy. Desired targets are kept
 // while a proxy is unavailable and replayed after its replacement starts.
@@ -379,6 +386,7 @@ type manualProxyBridge struct {
 func (b *Broker) bridgeManualNode(s manualNodeStatus, key string) {
 	b.bridgeToProxy(ollamaProxyProfile, s, key, s.OllamaUp, s.OllamaPort, s.OllamaModels)
 	b.bridgeToProxy(lmstudioProxyProfile, s, key, s.LMStudioUp, s.LMStudioPort, s.LMStudioModels)
+	b.bridgeToProxy(maxProxyProfile, s, key, s.MaxUp, s.MaxPort, s.MaxModels)
 }
 
 // bridgeToProxy requests the node's addition when its engine is reachable, or removal
@@ -410,6 +418,7 @@ func (b *Broker) bridgeToProxy(profile engineProxyProfile, s manualNodeStatus, k
 func (b *Broker) removeManualNodeFromProxies(id string) {
 	b.queueManualProxyTarget(ollamaProxyProfile, id, nil)
 	b.queueManualProxyTarget(lmstudioProxyProfile, id, nil)
+	b.queueManualProxyTarget(maxProxyProfile, id, nil)
 }
 
 func (b *Broker) queueManualProxyTarget(profile engineProxyProfile, key string, node *proxyManualNode) {
@@ -500,7 +509,7 @@ func (b *Broker) sendManualProxyTargets(profile engineProxyProfile) {
 // Facades are enabled after their handles are published. Force a replay after
 // startup so any add rejected during that interval is retried on the live facade.
 func (b *Broker) replayManualProxyTargets() {
-	for _, profile := range []engineProxyProfile{ollamaProxyProfile, lmstudioProxyProfile} {
+	for _, profile := range []engineProxyProfile{ollamaProxyProfile, lmstudioProxyProfile, maxProxyProfile} {
 		bridge := &b.engineProxy(profile).manualBridge
 		bridge.mu.Lock()
 		for key, target := range bridge.targets {

@@ -23,7 +23,7 @@ func TestProcRunsScript_RecognisesAnInterpreterRunningTheEngineScript(t *testing
 	dir := t.TempDir()
 	script := dir + "/engine"
 	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nsleep 30\ntrue\n"), 0o755))
-	proc, err := startManagedProc("/bin/sh", []string{script, "serve", "--port", "1"}, nil, nil)
+	proc, err := startManagedProc("/bin/sh", []string{script, "serve", "--port", "1"}, nil, "", nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { proc.stop(0) })
 	pid := proc.cmd.Process.Pid
