@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0
 */}
 
 An **engine** is the local inference runtime NVIDIA PAIR uses to
-run models. Today that means Ollama, LM Studio, llama.cpp, or vLLM on a given machine.
+run models. Today that means Ollama, LM Studio, llama.cpp, vLLM, or MAX on a given machine.
 PAIR can install and run those engines for you, or work with a supported
 existing Ollama or LM Studio installation. This page explains what you can
 expect when you install, start, stop, or remove an engine, and how to move one
@@ -31,6 +31,12 @@ one compatible engine that is:
 
 A request only goes to a machine when that machine is online, an eligible
 engine is running there, and the requested model is available on it.
+
+Engines differ in where they run. Ollama, LM Studio and llama.cpp are available on
+Windows, Linux and macOS; **MAX is Linux x86-64 only** and needs an AVX2-class
+CPU and glibc 2.34 or newer. PAIR installs MAX into its own self-contained
+environment rather than changing the system Python, which costs roughly 1.8 GB
+of disk.
 
 ## Managing Engines
 
@@ -78,7 +84,7 @@ When you install an engine, consider the following:
   configures it, and owns it from then on.
 - A successful install **starts the engine** as part of the same flow, so you
   normally do not need a separate start step right after install.
-- If Ollama or LM Studio is already running on the machine, PAIR can **adopt**
+- If a supported engine is already running on the machine, PAIR can **adopt**
   that install instead of downloading another copy. Adoption helps when the
   usual engine port is already in use.
 - llama.cpp is always a PAIR-managed install. Windows and Linux download fixed
@@ -269,7 +275,7 @@ working with **models** (download, load, unload, and delete):
 | Get a model's weights onto the machine | **Add model** |
 | Stop a download before it finishes | **Cancel download** on the download's row |
 | Hold a model in memory, when the engine needs it | **Load** |
-| Free that memory without deleting anything | **Eject** |
+| Free that memory without deleting anything | **Eject**, where the engine supports it |
 | Remove a downloaded model | **Delete**, where the engine supports it |
 
 **Eject** removes a model from memory only. The download stays, and **Load**
@@ -286,7 +292,7 @@ reported. What happens to the files it already fetched depends on the engine:
   Files that were there before it started, or that another download or app is
   still writing, are kept, and LM Studio deletes only when it can tell which
   files the download wrote.
-- **llama.cpp** and **vLLM** keep the partial files, so the next download of the
+- **llama.cpp**, **vLLM** and **MAX** keep the partial files, so the next download of the
   model resumes where this one stopped.
 
 If the same model is requested again while the cancel is still stopping it,

@@ -669,8 +669,8 @@ model manager says the downloaded models are unavailable instead of claiming
 none are downloaded.
 
 The model catalogue is owned by the backend: `engine:catalog` on
-`nvpair-engine-manager` serves the curated Ollama, LM Studio, and llama.cpp
-lists, and searches Hugging Face for llama.cpp, and both the desktop app and
+`nvpair-engine-manager` serves the curated Ollama, LM Studio, llama.cpp, and
+MAX lists, and searches Hugging Face for llama.cpp, and both the desktop app and
 the terminal interface browse it. Electron only relays the call and maps rows
 for the renderer.
 
