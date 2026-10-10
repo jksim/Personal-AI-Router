@@ -146,7 +146,7 @@ metadata back for peer node inventory responses. Spawning it is optional: if no 
 is resolved and no explicit path was given, the broker continues without it.
 
 **Engine advertising.** The broker runs an internal 5 s poll loop against local
-Ollama (`GET /`), LM Studio (`GET /v1/models`), llama.cpp (`GET /health`), and vLLM (`GET /health`)
+Ollama (`GET /`), LM Studio (`GET /v1/models`), llama.cpp (`GET /health`), vLLM (`GET /health`), and MAX (`GET /health`)
 at their configured backend ports and reconciles this node's engine registration
 with the scanner daemon:
 
@@ -218,7 +218,7 @@ Two classes of proxy notification are **not** re-emitted under any
 telemetry, and discovery snapshot. It smooths fresh utilization into pressure
 0–3, uses neutral pressure 1 for invalid/missing/older-than-10-second samples,
 and orders by `pending + gpuPressure`, then pressure, then stable UUID. Load is
-node-wide across Ollama, LM Studio, llama.cpp, and vLLM because they normally contend
+node-wide across Ollama, LM Studio, llama.cpp, vLLM, and MAX because they normally contend
 for the same resources. Each engine-specific `schedule:priority` carries
 `{engine,nodes,ranks}` and refreshes when order, pending counts, or pressure
 changes. The broker caches, generation-orders, and replays the full
@@ -437,7 +437,7 @@ Field-by-field:
 | `trusted` | bool | whether the pinned peer's authenticated record still has current approval; an advertised UUID or saved pin alone cannot establish this |
 | `clustered` | bool | whether this node belongs to some cluster (it advertises a `cluster-uuid`), independent of whether we're paired with it (`trusted`). A client uses it to suppress a cluster invite that an already-clustered peer would reject. Omitted (false) for standalone/unknown nodes. |
 | `models` | string[] | the node's available model names, enriched by the daemon from the node's engine-manager `em` endpoint (`GET /v1/models`). Omitted when the node advertises no engine-manager or no engine is running. |
-| `modelsByEngine` | object | the same models attributed to the engine that serves each (keyed by engine name, e.g. `ollama` / `lmstudio`). Additive alongside the flat `models` union. A present engine key with `[]` means its inventory was successfully queried and is empty; a missing key means it was not running/queryable. Omitted when no engine inventory was successfully reported. |
+| `modelsByEngine` | object | the same models attributed to the engine that serves each (keyed by engine name, e.g. `ollama` / `lmstudio` / `max`). Additive alongside the flat `models` union. A present engine key with `[]` means its inventory was successfully queried and is empty; a missing key means it was not running/queryable. Omitted when no engine inventory was successfully reported. |
 | `loadedByEngine` | object | the models currently **loaded in memory** for each engine (normally a subset of `modelsByEngine`), keyed by engine name. Enriched from the peer's `loadedByEngine`. An engine key with an empty list means "running, nothing loaded"; a missing key means loaded state wasn't reported. Omitted when no engine reports loaded state. |
 | `downloadedByEngine` | object | every cached model an engine can load. Enabled vLLM advertises complete cached models for request-triggered loading; `loadedByEngine` separately reports residency. Reported even while the engine is stopped, so a remote model manager keeps its Load and Delete rows; its `loadedByEngine` entry names models the same way. An engine key with an empty list means the inventory was read and is empty; a missing key means it was not read. Omitted when no engine reports one. |
 | `info` | object, optional | full `noderec.NodeInfo` hardware snapshot, including `GPUs`, optional `cpu`/`memory`, `telemetryValid`, and `msSince`; unverified previews are sanitized display data |
@@ -561,6 +561,10 @@ Automatic conflict resolution still exists, but only for a port the user did not
 The LM Studio counterpart of the `ollama-proxy:*` surface uses the LM Studio facade in the supervised `nvpair-proxy` process on compatibility port `:1234` and tracks the managed LM Studio engine on `:1235`. With managed port ownership enabled (the default), the broker identifies and moves an existing LM Studio server through engine-manager before allowing the proxy to claim `1234`; unknown owners are left untouched and force a warned proxy fallback. Disabling managed ownership preserves explicit custom engine and proxy ports. `lmstudio-proxy:get-status` reports the actual bound port; `lmstudio-proxy:subscribe` / `lmstudio-proxy:unsubscribe` opt into / out of its `lmstudio-proxy:<event>` stream; `lmstudio-proxy:set-port` uses the settings operation described above; and other `lmstudio-proxy:<method>` requests are relayed with the prefix translated (`nodes/list`, `node/select`, `node/add-manual`, `node/remove-manual`, ...). `lmstudio-proxy:shutdown` is refused because the broker owns lifecycle ordering. Workload and error events feed the shared streams exactly as Ollama's do.
 
 The same broker-local status, subscription, and port-setting methods apply to `llamacpp-proxy:*` and `vllm-proxy:*`. llama.cpp port changes use the same validation, journal, and application path; remaining methods use the generic facade relay, with `llamacpp-proxy:shutdown` refused.
+
+#### `max-proxy:get-status` / `max-proxy:subscribe` / `max-proxy:unsubscribe` / `max-proxy:<method>` (generic relay)
+
+The MAX facade of the same `nvpair-proxy` process, on port `:8200` with the managed MAX engine on `:8201`. The broker answers `get-status`, the subscription methods and `set-port` for every engine from one handler parameterised by the engine, so this surface is the LM Studio one with the prefix changed. MAX is *adopted* rather than moved: a listener already on `:8200` may be a user's own `max serve`, so the broker plans around it instead of relocating it.
 
 #### `ollama-proxy:subscribe`
 
@@ -748,8 +752,8 @@ Attach to a pre-existing endpoint:
 ## Integration and configuration boundaries
 
 - **Engine-advertise control surface.** Engine registration is auto-driven only:
-  the broker tracks local Ollama, LM Studio, llama.cpp, and vLLM and registers `ol`,
-  `lm`, `lc`, or `vl` with the daemon while each is up. There's no manual-advertise
+  the broker tracks local Ollama, LM Studio, llama.cpp, vLLM, and MAX and registers `ol`,
+  `lm`, `lc`, `vl`, or `mx` with the daemon while each is up. There's no manual-advertise
   RPC (custom service, port, name, or TXT), and no way to advertise anything
   other than the detected engines.
 - **Node-info integration.** The broker passes node-info its cluster directory
