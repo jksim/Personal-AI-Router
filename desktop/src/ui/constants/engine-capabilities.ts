@@ -87,5 +87,24 @@ export const EngineCapabilities: Record<EngineType, EngineCaps> = {
             label: 'vLLM',
             url: 'https://huggingface.co/models?pipeline_tag=text-generation&library=safetensors&sort=trending'
         }
+    },
+    max: {
+        hasExpiry: false,
+        // MAX serves one model per process, like vLLM: Eject stops the engine,
+        // and Load restarts it on the chosen model.
+        hasEject: true,
+        hasInstall: ['linux'],
+        hasEnginePort: true,
+        hasInstallPath: false,
+        hasProxyWebUI: false,
+        hasPreferredNode: false,
+        hasCrashAlert: false,
+        hasModelSearchOnlyWhenRunning: false,
+        // delete_model removes a model from the shared Hugging Face cache. The
+        // loaded model is refused, so Delete is disabled on it until Eject.
+        hasDeleteModel: true,
+        deleteBlockedWhileLoaded: true,
+        loadRestartsEngine: true,
+        engineHub: { label: 'Modular', url: 'https://builds.modular.com/' }
     }
 }
