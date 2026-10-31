@@ -217,6 +217,16 @@ func TestValidate_RejectsDownloadInstallWithoutRun(t *testing.T) {
 	})
 }
 
+// An install whose run step downloads nothing PAIR can checksum, such as a
+// container image pulled by digest, is valid.
+func TestValidate_AcceptsRunOnlyInstall(t *testing.T) {
+	m := validManifest()
+	p := m.Platforms["linux/amd64"]
+	p.Install = &Install{Run: []string{"docker", "pull", "example/image@sha256:0000"}}
+	m.Platforms["linux/amd64"] = p
+	require.NoError(t, m.Validate(), "run-only install rejected")
+}
+
 func TestValidate_AcceptsScriptOnlyInstall(t *testing.T) {
 	m := validManifest()
 	p := m.Platforms["linux/amd64"]
@@ -303,11 +313,6 @@ func TestValidate_RejectsInvalidManifests(t *testing.T) {
 			p.Runtime.Bin = ""
 			m.Platforms["linux/amd64"] = p
 		}, "runtime.bin is required"},
-		{"run without fetch", func(m *Manifest) {
-			p := m.Platforms["linux/amd64"]
-			p.Install.Fetch = nil
-			m.Platforms["linux/amd64"] = p
-		}, "requires a fetch"},
 		{"fetch with artifacts", func(m *Manifest) {
 			p := m.Platforms["linux/amd64"]
 			p.Install.Artifacts = validInstallArtifacts()
