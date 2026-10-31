@@ -136,6 +136,7 @@ const (
 	NameLlamaCPP = "llamacpp"
 	NameVLLM     = "vllm"
 	NameMax      = "max"
+	NameQaic     = "qaic"
 )
 
 // all is the ordered engine set. Ollama is first; see the package comment.
@@ -181,6 +182,15 @@ var all = []Engine{
 		FacadePort:       8200,
 		EnginePortBase:   8201,
 		PortFile:         "max-proxy-port.json",
+	},
+	{
+		Name:             NameQaic,
+		LoadOnRequest:    true,
+		DisplayName:      "Qualcomm AI 100",
+		DiscoveryService: noderec.ServiceQaic,
+		FacadePort:       8100,
+		EnginePortBase:   8101,
+		PortFile:         "qaic-proxy-port.json",
 	},
 }
 

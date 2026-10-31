@@ -377,6 +377,11 @@ type Action struct {
 type ActionResult struct {
 	Array string `json:"array"` // top-level array field, e.g. "models" / "data"
 	Field string `json:"field"` // string field per element, e.g. "name" / "id"
+	// Lines reads the action's output as plain text, one model per line,
+	// instead of as JSON. A command-based inventory reports this way: an
+	// engine with no model-list endpoint prints what it finds in its store.
+	// Mutually exclusive with array/field.
+	Lines bool `json:"lines,omitempty"`
 	// Match, when set, keeps only array elements that pass the ResultMatch
 	// filter. It lets loaded_models reuse the same extractor as list_models
 	// across engines whose list endpoint tags residency (LM Studio's
@@ -878,7 +883,7 @@ func (m *Manifest) Validate() error {
 	}
 	if m.AdvertisedModels == advertisedModelsAvailable {
 		action, ok := m.Actions["list_models"]
-		if !ok || action.HFCache == nil {
+		if !ok || (action.HFCache == nil && (action.Result == nil || !action.Result.Lines)) {
 			return fmt.Errorf("advertised_models available requires a cached model inventory")
 		}
 		for _, platform := range m.Platforms {
@@ -1196,8 +1201,17 @@ func (a *Action) validate(name string) error {
 			return fmt.Errorf("action %q: unsupported progress_protocol %q", name, a.ProgressProtocol)
 		}
 	}
-	if a.Result != nil && (strings.TrimSpace(a.Result.Array) == "" || strings.TrimSpace(a.Result.Field) == "") {
-		return fmt.Errorf("action %q: result.array and result.field are required when result is set", name)
+	if a.Result != nil {
+		hasArrayField := strings.TrimSpace(a.Result.Array) != "" && strings.TrimSpace(a.Result.Field) != ""
+		if a.Result.Lines && hasArrayField {
+			return fmt.Errorf("action %q: result.lines cannot be combined with result.array/result.field", name)
+		}
+		if !a.Result.Lines && !hasArrayField {
+			return fmt.Errorf("action %q: result needs either result.lines or both result.array and result.field", name)
+		}
+		if a.Result.Lines && (a.Result.Match != nil || a.Result.InventoryField != "") {
+			return fmt.Errorf("action %q: result.lines cannot be used with result.match or result.inventory_field", name)
+		}
 	}
 	if a.Result != nil && a.Result.InventoryField != "" {
 		if name != "loaded_models" {

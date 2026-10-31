@@ -112,7 +112,7 @@ func TestBundledLlamaCPP_DisablesCORSByDefault(t *testing.T) {
 func TestBundledManifests_DeclareReviewedNetworkingControls(t *testing.T) {
 	reg := loadWithOverrides(t, t.TempDir())
 	// Adding a bundled engine requires an explicit networking review and cases.
-	wantEngines := []string{"llamacpp", "lmstudio", "max", "ollama", "vllm"}
+	wantEngines := []string{"llamacpp", "lmstudio", "max", "ollama", "qaic", "vllm"}
 	names := reg.Names()
 	slices.Sort(names)
 	assert.Equal(t, wantEngines, names, "review networking controls for every bundled engine")
@@ -151,6 +151,15 @@ func TestBundledManifests_DeclareReviewedNetworkingControls(t *testing.T) {
 					require.Equal(t, []LaunchControl{{Value: "{server.port}", Flags: []string{"--port"}, Env: []string{"MAX_SERVE_PORT"}}, {Value: "{server.host}", Env: []string{"MAX_SERVE_HOST"}}}, policy.Controls, "incomplete MAX controls")
 					valid = []string{"--port 23456", "--port=23456", "MAX_SERVE_PORT=23456", `"--port" "23456"`, "--port 23456 --model Qwen/Qwen2.5-0.5B-Instruct"}
 					invalid = []string{"--port 0", "--port 65536", "--port", "--port no", "MAX_SERVE_HOST=0.0.0.0", "MAX_SERVE_HOST=::", "MAX_SERVE_PORT=0", "--port 23456 --port 23457"}
+				case "qaic":
+					// PAIR's launcher passes the port and bind address to vLLM
+					// from the environment. It exposes none of vLLM's CORS
+					// options, so there is no browser-access policy to make
+					// editable; that is the reviewed answer, not an omission.
+					require.Empty(t, policy.FixedArgs, "the Qualcomm model comes from --model in the launch text")
+					require.Equal(t, []LaunchControl{{Value: "{server.port}", Env: []string{"QAIC_PORT"}}, {Value: "{server.host}", Env: []string{"QAIC_HOST"}}}, policy.Controls, "incomplete Qualcomm controls")
+					valid = []string{"QAIC_PORT=23456", `QAIC_PORT="23456"`, "QAIC_PORT=23456 QAIC_HOST=127.0.0.1", "QAIC_PORT=23456 --model Qwen/Qwen3-30B-A3B"}
+					invalid = []string{"QAIC_PORT=0", "QAIC_PORT=65536", "QAIC_PORT=no", "QAIC_HOST=0.0.0.0", "QAIC_HOST=::", "QAIC_PORT=23456 QAIC_PORT=23457"}
 				default:
 					require.Equal(t, []LaunchControl{{Value: "{server.host}:{server.port}", Env: []string{"OLLAMA_HOST"}}, {Value: "{cors.origins}", Env: []string{"OLLAMA_ORIGINS"}}}, policy.Controls, "incomplete Ollama controls")
 					valid = []string{`OLLAMA_HOST="127.0.0.1:23456"`, `OLLAMA_HOST='127.0.0.1:23456'`, "OLLAMA_HOST=127.0.0.1:23456"}

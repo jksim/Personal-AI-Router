@@ -1,0 +1,125 @@
+{
+  "engine": "qaic",
+  "display_name": "Qualcomm AI 100",
+  "manifest_version": 1,
+  "advertised_models": "available",
+  "actions": {
+    "list_models": {
+      "description": "List the models whose QPC is in the models directory (<owner>/<name>/<qpc-config>/qpc-*/qpc/programqpc.bin).",
+      "cmd": [
+        "sh",
+        "-c",
+        "cd \"{models_dir}\" 2>/dev/null || exit 0; for f in */*/*/qpc-*/qpc/programqpc.bin; do [ -f \"$f\" ] && printf '%s\\n' \"$f\" | cut -d/ -f1-2; done | sort -u"
+      ],
+      "result": {
+        "lines": true
+      }
+    },
+    "load_model": {
+      "description": "Serve a different QPC (params: {\"model\": \"<Hugging Face id>\"}). The Qualcomm engine serves one model per process, so this saves the model into the launch arguments and restarts the engine on it; if the new model does not start, the previous one is restored.",
+      "launch_model": {
+        "flag": "--model"
+      }
+    },
+    "unload_model": {
+      "description": "Eject the served model by stopping the engine, which frees the card.",
+      "stop_engine": true
+    },
+    "loaded_models": {
+      "description": "List the model the Qualcomm engine is serving. It serves one model per process.",
+      "http": {
+        "method": "GET",
+        "path": "/v1/models"
+      },
+      "result": {
+        "array": "data",
+        "field": "id"
+      }
+    },
+    "chat": {
+      "description": "OpenAI-compatible chat completion (params: {\"model\": \"<name>\", \"messages\": [...]}).",
+      "http": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body_schema": {
+          "model": "string",
+          "messages": "array"
+        }
+      }
+    }
+  },
+  "platforms": {
+    "linux/amd64": {
+      "detect": [
+        "{install_dir}/qaic-serve"
+      ],
+      "install": {
+        "run": [
+          "sh",
+          "-c",
+          "set -e; docker pull \"$2\"; mkdir -p \"$1/home\" \"$1/hf\"; printf '%s' \"$3\" | base64 -d > \"$1/qaic-serve\"; chmod 755 \"$1/qaic-serve\"",
+          "qaic-install",
+          "{install_dir}",
+          "ghcr.io/quic/cloud_ai_inference_vllm@sha256:55cbcb6a11a50a18613ac41523cfefcf75f7c1e64e5e0c43ff4a3334e33d97a9",
+          "IyEvYmluL3NoCiMgU1BEWC1GaWxlQ29weXJpZ2h0VGV4dDogQ29weXJpZ2h0IChjKSAyMDI2IEphcnJldHQgU2ltZXJzb24KIyBTUERYLUxpY2Vuc2UtSWRlbnRpZmllcjogQXBhY2hlLTIuMAojCiMgUnVucyBRdWFsY29tbSdzIHZMTE0gY29udGFpbmVyIGZvciBvbmUgUVBDLiBXcml0dGVuIGJ5IFBBSVIncyBpbnN0YWxsZXIuCiMgVXNhZ2U6IFFBSUNfSE9TVD08aG9zdD4gUUFJQ19QT1JUPTxwb3J0PiBxYWljLXNlcnZlIC0tbW9kZWwgPG1vZGVsPgpzZXQgLWV1Cm1vZGVsPSIiCndoaWxlIFsgJCMgLWd0IDAgXTsgZG8KCWNhc2UgJDEgaW4KCS0tbW9kZWwpCgkJWyAkIyAtZ2UgMiBdIHx8IHsgZWNobyAicWFpYy1zZXJ2ZTogLS1tb2RlbCBuZWVkcyBhIHZhbHVlIiA+JjI7IGV4aXQgMjsgfQoJCW1vZGVsPSQyCgkJc2hpZnQgMgoJCTs7CgktLW1vZGVsPSopCgkJbW9kZWw9JHsxIy0tbW9kZWw9fQoJCXNoaWZ0CgkJOzsKCSopCgkJZWNobyAicWFpYy1zZXJ2ZTogdW5rbm93biBhcmd1bWVudCAkMSIgPiYyCgkJZXhpdCAyCgkJOzsKCWVzYWMKZG9uZQppZiBbIC16ICIkbW9kZWwiIF07IHRoZW4KCWVjaG8gInFhaWMtc2VydmU6IG5vIG1vZGVsOyBwYXNzIC0tbW9kZWwgPGlkPiIgPiYyCglleGl0IDIKZmkKaG9zdD0kUUFJQ19IT1NUCnBvcnQ9JFFBSUNfUE9SVAppbWFnZT1naGNyLmlvL3F1aWMvY2xvdWRfYWlfaW5mZXJlbmNlX3ZsbG1Ac2hhMjU2OjU1Y2JjYjZhMTFhNTBhMTg2MTNhYzQxNTIzY2ZlZmNmNzVmN2MxZTY0ZTVlMGM0M2ZmNGEzMzM0ZTMzZDk3YTkKcXBjPSIiCmZvciBjYW5kaWRhdGUgaW4gIiRRQUlDX01PREVMU19ESVIvJG1vZGVsIi8qL3FwYy0qL3FwYzsgZG8KCWlmIFsgLWYgIiRjYW5kaWRhdGUvcHJvZ3JhbXFwYy5iaW4iIF07IHRoZW4KCQlxcGM9JGNhbmRpZGF0ZQoJCWJyZWFrCglmaQpkb25lCmlmIFsgLXogIiRxcGMiIF07IHRoZW4KCWVjaG8gInFhaWMtc2VydmU6IG5vIFFQQyBmb3IgJG1vZGVsIHVuZGVyICRRQUlDX01PREVMU19ESVIiID4mMgoJZXhpdCAyCmZpCmJ1bmRsZT0kKGRpcm5hbWUgIiRxcGMiKQpjb25maWc9JChkaXJuYW1lICIkYnVuZGxlIikKaWYgWyAhIC1mICIkY29uZmlnL2xhdW5jaC5hcmdzIiBdOyB0aGVuCgllY2hvICJxYWljLXNlcnZlOiAkY29uZmlnL2xhdW5jaC5hcmdzIGlzIG1pc3NpbmciID4mMgoJZXhpdCAyCmZpCmxhdW5jaD0kKGNhdCAiJGNvbmZpZy9sYXVuY2guYXJncyIpCmRldmljZXM9IiIKZm9yIG5vZGUgaW4gL2Rldi9hY2NlbC9hY2NlbCo7IGRvCglkZXZpY2VzPSIkZGV2aWNlcyAtLWRldmljZSAkbm9kZSIKZG9uZQpncm91cD0kKHN0YXQgLWMgJWcgL2Rldi9hY2NlbC9hY2NlbDApCmRvY2tlciBybSAtZiBudnBhaXItcWFpYyA+L2Rldi9udWxsIDI+JjEgfHwgdHJ1ZQojIHNoZWxsY2hlY2sgZGlzYWJsZT1TQzIwODYKZG9ja2VyIHJ1biAtLXJtIC0taW5pdCAtLW5hbWUgbnZwYWlyLXFhaWMgLS11c2VyICIkKGlkIC11KTokKGlkIC1nKSIgLS1ncm91cC1hZGQgIiRncm91cCIgXAoJLS13b3JrZGlyIC9ob21lL3J1biAkZGV2aWNlcyAtLW5ldHdvcmsgaG9zdCAtLXNobS1zaXplPTRnYiBcCgktZSBIT01FPS9ob21lL3J1biAtdiAiJFFBSUNfSU5TVEFMTF9ESVIvaG9tZTovaG9tZS9ydW4iIFwKCS1lIEhGX0hPTUU9L2hmIC12ICIkUUFJQ19JTlNUQUxMX0RJUi9oZjovaGYiIFwKCS12ICIkYnVuZGxlOi9xcGM6cm8iIC1lIFZMTE1fUUFJQ19RUENfUEFUSD0vcXBjL3FwYyBcCgkiJGltYWdlIiAtLW1vZGVsICIkbW9kZWwiIC0taG9zdCAiJGhvc3QiIC0tcG9ydCAiJHBvcnQiICRsYXVuY2ggJgpjaGlsZD0kIQojIHZMTE0gZG9lcyBub3QgZXhpdCBvbiBTSUdURVJNLiBTdG9wIHRoZSBjb250YWluZXIsIHdoaWNoIGtpbGxzIGl0IGFmdGVyIDMwIHMuCnRyYXAgJ2RvY2tlciBzdG9wIC10IDMwIG52cGFpci1xYWljID4vZGV2L251bGwgMj4mMSB8fCB0cnVlOyB3YWl0ICIkY2hpbGQiIHx8IHRydWU7IGV4aXQgMCcgVEVSTSBJTlQKd2FpdCAiJGNoaWxkIgo="
+        ],
+        "mode": "user"
+      },
+      "uninstall": {
+        "run": [
+          "sh",
+          "-c",
+          "docker rmi ghcr.io/quic/cloud_ai_inference_vllm@sha256:55cbcb6a11a50a18613ac41523cfefcf75f7c1e64e5e0c43ff4a3334e33d97a9 >/dev/null 2>&1 || true"
+        ],
+        "remove": [
+          "{install_dir}"
+        ]
+      },
+      "runtime": {
+        "mode": "process",
+        "bin": "{install_dir}/qaic-serve",
+        "env": {
+          "QAIC_HOST": "{host}",
+          "QAIC_PORT": "{port}",
+          "QAIC_MODELS_DIR": "{models_dir}",
+          "QAIC_INSTALL_DIR": "{install_dir}"
+        },
+        "bind": "127.0.0.1",
+        "port": 8101,
+        "ready": {
+          "http": "http://127.0.0.1:{port}/health",
+          "status": 200,
+          "timeout_s": 540
+        },
+        "stop": {
+          "signal": "term",
+          "grace_s": 60
+        },
+        "health": {
+          "http": "http://127.0.0.1:{port}/health",
+          "status": 200,
+          "interval_s": 10
+        },
+        "editable_launch": {
+          "fixed_args": [],
+          "controls": [
+            {
+              "env": [
+                "QAIC_PORT"
+              ],
+              "value": "{server.port}"
+            },
+            {
+              "env": [
+                "QAIC_HOST"
+              ],
+              "value": "{server.host}"
+            }
+          ]
+        },
+        "wait_for_model": true
+      },
+      "models_dir": "~/.local/share/nvpair/qaic-models"
+    }
+  }
+}

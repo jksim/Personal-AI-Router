@@ -312,6 +312,9 @@ func extractStrings(raw json.RawMessage, spec *ActionResult) []string {
 // unfiltered inventory, however, a non-empty array with no usable names is
 // malformed rather than authoritative empty.
 func extractStringsResult(raw json.RawMessage, spec *ActionResult) ([]string, bool) {
+	if spec.Lines {
+		return extractLinesResult(raw)
+	}
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		return nil, false
@@ -383,4 +386,21 @@ func resolveObjectPath(obj map[string]json.RawMessage, path string) (json.RawMes
 		value, ok = nested[part]
 	}
 	return value, ok
+}
+
+// extractLinesResult reads a command action's stdout as one model per line.
+// A cmd action's result is the process's output as a JSON string. Blank lines
+// are dropped: an engine with no models is an empty inventory, not a failure.
+func extractLinesResult(raw json.RawMessage) ([]string, bool) {
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return nil, false
+	}
+	out := make([]string, 0)
+	for _, line := range strings.Split(text, "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out, true
 }
