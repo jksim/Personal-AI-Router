@@ -137,7 +137,10 @@ type Executor struct {
 	// pullClaims holds the accepted pull requests per engine+model that have
 	// not finished, so a cancel can stop one that has not registered its
 	// download yet. Claimed where the request is accepted; see claimPull.
-	pullClaims       map[pullKey][]*pullClaim
+	pullClaims map[pullKey][]*pullClaim
+	// qaicHost checks whether this host can run the Qualcomm engine.
+	qaicHost func() (qaicHostReady, []qaicHostProblem)
+
 	settingsHub      settings.Hub
 	settingsParent   func(context.Context, string, settings.Request, string) (json.RawMessage, error)
 	reg              *Registry
@@ -202,6 +205,7 @@ type Executor struct {
 
 func NewExecutor(reg *Registry, reporter *Reporter, emit func(string, any), baseDir string) *Executor {
 	return &Executor{
+		qaicHost:            checkQAICHostNow,
 		reg:                 reg,
 		reporter:            reporter,
 		emit:                emit,
