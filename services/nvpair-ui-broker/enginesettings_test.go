@@ -64,7 +64,7 @@ func newSettingsHarness(t *testing.T) *settingsHarness {
 
 func newSettingsHarnessForEngine(t *testing.T, engine string) *settingsHarness {
 	t.Helper()
-	ports := make([]int, 6)
+	ports := make([]int, 7)
 	releases := make([]func(), len(ports))
 	for i := range ports {
 		ports[i], releases[i] = reserveSettingsPort(t)
@@ -82,6 +82,7 @@ func newSettingsHarnessForEngine(t *testing.T, engine string) *settingsHarness {
 		"llamacpp": {ready: true, port: ports[3]},
 		"vllm":     {ready: true, port: ports[4]},
 		"max":      {ready: true, port: ports[5]},
+		"qaic":     {ready: true, port: ports[6]},
 	}}
 	for _, profile := range engineProxyProfiles {
 		h.b.setEngineProxyHandle(profile, proxy)
