@@ -246,6 +246,9 @@ func (e *Executor) doStart(ctx context.Context, st *engineState, engine string, 
 	if rt.CLI != "" {
 		vars["cli"] = expandPath(rt.CLI)
 	}
+	if err := e.qaicGate(engine, e.selectedLaunchModel(engine, st)); err != nil {
+		return err
+	}
 
 	// Report the start while it runs, which for vLLM can be minutes of
 	// downloading and loading, so every client shows the engine as starting
