@@ -28,9 +28,15 @@ SPDX-License-Identifier: Apache-2.0
 >   selects its models, and routes inference to it across the cluster with the
 >   same model-aware routing, failover and mTLS. Linux x86-64 only.
 > - **Qualcomm Cloud AI 100 detection.** PAIR reports an AI 100 card, with its
->   memory, load, temperature and power, to every node in the cluster, beside the
->   node's GPUs. Linux only, because Qualcomm's `qaic` driver is Linux-only. PAIR
->   does not run models on the AI 100 yet; a Qualcomm engine is in development.
+>   memory, temperature and power, to every node in the cluster, beside the
+>   node's GPUs. The Qualcomm stack has no busy counter, so the card reports no
+>   utilization. Linux only, because Qualcomm's `qaic` driver is Linux-only.
+>
+> This branch also adds the **Qualcomm engine**: PAIR installs Qualcomm's vLLM
+> container, downloads models compiled for the card (QPCs) with a pinned SHA-256,
+> runs one model at a time on the card, and routes requests to it across the
+> cluster. Linux x86-64 only. The host needs preparing first; see
+> [Preparing a host for the Qualcomm AI 100 engine](docs/qaic-host-setup.mdx).
 >
 > The fork's version numbers are its own: 0.7.1 contains upstream 1.0.0. The
 > release was tested on a Windows 11 node and an Ubuntu 24.04 node with an
@@ -69,7 +75,7 @@ one, and both report live GPU and memory use throughout.
 | **Architectures** | x64 and arm64 on all three. Windows on ARM is experimental. This fork's releases are x64 only. |
 | **Installers** | This fork's releases: Windows x64 `.exe` and Linux x64 `.deb`. For macOS, arm64 and other Linux distributions, [build from source](docs/building.mdx). |
 | **Mixing nodes** | Windows, Linux, and macOS nodes can all be paired with each other |
-| **Inference engines** | Ollama, LM Studio, llama.cpp, vLLM (Linux with an NVIDIA GPU, or Apple Silicon macOS), and Modular MAX (Linux x86-64) |
+| **Inference engines** | Ollama, LM Studio, llama.cpp, vLLM (Linux with an NVIDIA GPU, or Apple Silicon macOS), Modular MAX (Linux x86-64), and the Qualcomm engine (Linux x86-64, with a Cloud AI 100 card) |
 | **Accelerators** | GPUs, as upstream PAIR reports them, and on Linux the Qualcomm Cloud AI 100. PAIR reports an AI 100 only after it answers a status request, so a card that failed to start is not shown. To read the card, your user needs access to `/dev/accel/*`; see the [node-info reference](services/nvpair-node-info/README.md). |
 
 **PAIR running on a machine does not mean an engine will.** PAIR itself runs on
@@ -140,7 +146,7 @@ This also upgrades an installed official PAIR package.
   **Settings → Service** and read the status there.
 
 - **Get an engine running.** On the node's card, open **Engine settings** and
-  select **Install** next to Ollama, LM Studio, llama.cpp, (on Linux or Apple Silicon macOS) vLLM, or (on Linux x86-64) MAX. PAIR downloads and
+  select **Install** next to Ollama, LM Studio, llama.cpp, (on Linux or Apple Silicon macOS) vLLM, or (on Linux x86-64) MAX or the Qualcomm engine. PAIR downloads and
   sets the engine up for you, so nothing needs to be in place beforehand. The
   first-start wizard does not preselect MAX.
 
@@ -194,7 +200,7 @@ The reply is ordinary OpenAI-shaped JSON, abbreviated here:
 }
 ```
 
-If you changed a port, or you are using LM Studio, llama.cpp or MAX rather than
+If you changed a port, or you are using LM Studio, llama.cpp, MAX or the Qualcomm engine rather than
 Ollama, copy the URL from **Endpoints → API endpoints** instead of assuming the
 one above. The copied URL includes `/v1`, ready for Hermes and other
 OpenAI-compatible clients. Append `/chat/completions` for the request above.
@@ -243,7 +249,7 @@ Your data means settings, logs, cluster identity and certificates, and any engin
 PAIR installed for you. An engine the uninstaller cannot remove — one still
 holding a file open, say — is left in place rather than stopping the uninstall;
 remove it with its own uninstaller. **Model weights are not touched** — they live in the
-engine's own storage (`~/.ollama`, `~/.llamacpp`, `~/.lmstudio/models`, `~/.cache/huggingface`), so
+engine's own storage (`~/.ollama`, `~/.llamacpp`, `~/.lmstudio/models`, `~/.cache/huggingface`, `~/.local/share/nvpair/qaic-models`), so
 removing PAIR does not delete the models you downloaded. Delete those through the
 engine, or by removing its directory. An engine you installed yourself is also
 left alone.
@@ -281,6 +287,8 @@ Each entry assumes the ones before it.
 3. **[Managing engines](docs/engine-lifecycle.mdx)** — install, start, stop, and
    update engines on this machine or a paired one, remove local engines, and
    see what PAIR restores on relaunch.
+   To run models on a Qualcomm Cloud AI 100, read
+   **[Preparing a host for the Qualcomm AI 100 engine](docs/qaic-host-setup.mdx)** first.
 4. **[Engine settings](docs/engine-settings.mdx)** — change an engine's ports and
    its launch command, on this machine or a paired one, and give a browser access
    to your models.
@@ -324,7 +332,7 @@ Known issues in v0.7.1:
   contains 1.0.0, so ignore the notice.
 - **Settings → Service** shows "Error checking for updates", because the fork's
   builds have no update feed.
-- If another program uses port 8000, PAIR moves MAX's proxy to the next free
+- If another program uses port 8200, PAIR moves MAX's proxy to the next free
   port. Copy MAX's URL from **Endpoints → API endpoints**.
 
 ## Roadmap

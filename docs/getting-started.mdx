@@ -35,8 +35,9 @@ inference. Two or more on the same local network let you try pairing and routing
 
 Nothing else has to be in place first:
 
-- **Engines.** PAIR installs and starts Ollama, LM Studio, llama.cpp, (on Linux or Apple Silicon macOS) vLLM, or (on Linux x86-64) MAX for you
-  in step 4. Existing Ollama and LM Studio installations can also be detected
+- **Engines.** PAIR installs and starts Ollama, LM Studio, llama.cpp, (on Linux or Apple Silicon macOS) vLLM, or (on Linux x86-64) MAX or the Qualcomm engine for you
+  in step 4. The Qualcomm engine needs a Cloud AI 100 card and a prepared host; see
+  [Preparing a host for the Qualcomm AI 100 engine](qaic-host-setup.mdx). Existing Ollama and LM Studio installations can also be detected
   and used.
 - **Models.** PAIR downloads models for you in step 4. A request needs only one
   eligible node, so a single node holding the model is enough. Prepare the same
@@ -215,6 +216,7 @@ engine would normally listen on:
 - `8080` for llama.cpp.
 - `8000` for vLLM.
 - `8200` for MAX.
+- `8100` for the Qualcomm engine.
 
 Tools already pointed at those ports keep working without reconfiguration, and
 the engine moves to the next free port.
@@ -271,7 +273,7 @@ curl <PAIR_BASE_URL>/chat/completions \
 
 ### Ollama-Style Request (Ollama Endpoint Only)
 
-Sending this to the LM Studio, llama.cpp, or MAX endpoint fails, because those engines
+Sending this to the LM Studio, llama.cpp, MAX, or Qualcomm engine endpoint fails, because those engines
 do not implement Ollama's API. The `-N` flag tells `curl` not to buffer, so it
 displays the response stream as it is generated.
 
@@ -322,6 +324,7 @@ free port.
 | LM Studio / OpenAI-compatible proxy | `1234` |
 | llama.cpp / OpenAI-compatible proxy | `8080` |
 | MAX / OpenAI-compatible proxy | `8200` |
+| Qualcomm engine / OpenAI-compatible proxy | `8100` |
 
 When PAIR takes one of those ports, the engine behind it moves:
 
@@ -425,7 +428,7 @@ port. Otherwise, the CLI connects to `11434`, which is PAIR's proxy, and
 `ollama list` returns the cluster's view instead of the local machine's. Use the
 **Server port** value in the engine's **Settings** section to address the local
 engine directly. It defaults to `11435` for Ollama, `1235` for LM Studio, and
-`8081` for llama.cpp, `8001` for vLLM, and `8201` for MAX.
+`8081` for llama.cpp, `8001` for vLLM, `8201` for MAX, and `8101` for the Qualcomm engine.
 
 Use the proxy port to check what your cluster can serve. Use the engine port to
 check what is installed on the local machine.

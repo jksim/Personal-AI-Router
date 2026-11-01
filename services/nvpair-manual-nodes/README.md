@@ -166,7 +166,7 @@ Each manual node is probed every 10 seconds, with a 3-second timeout per leg, fo
 
 - **Ollama** on port 11434: health check (`GET /`) and model list (`GET /api/tags`)
 - **LM Studio** on port 1234: `GET /v1/models`, which doubles as the liveness check and the model list
-- **MAX** on port 8000 and the **Qualcomm engine** on port 8100: `GET /v1/models`, the same check
+- **MAX** on port 8200 and the **Qualcomm engine** on port 8100: `GET /v1/models`, the same check
 - **Node Info** on port 14318, or `tls_port` over HTTPS: hardware inventory and identity (`GET /v1/node-info`)
 
 A node can have any combination of these, or none if the target is unreachable.
