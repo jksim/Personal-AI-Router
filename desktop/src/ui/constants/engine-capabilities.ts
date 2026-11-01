@@ -106,5 +106,28 @@ export const EngineCapabilities: Record<EngineType, EngineCaps> = {
         deleteBlockedWhileLoaded: true,
         loadRestartsEngine: true,
         engineHub: { label: 'Modular', url: 'https://builds.modular.com/' }
+    },
+    qaic: {
+        hasExpiry: false,
+        // One model per process, like vLLM and MAX: Eject stops the engine,
+        // and Load restarts it on the chosen QPC.
+        hasEject: true,
+        // Qualcomm's qaic driver is Linux only.
+        hasInstall: ['linux'],
+        hasEnginePort: true,
+        hasInstallPath: false,
+        hasProxyWebUI: false,
+        hasPreferredNode: false,
+        hasCrashAlert: false,
+        hasModelSearchOnlyWhenRunning: false,
+        // QPCs live in the engine's own models directory, so deleting one
+        // touches nothing another tool uses. The loaded QPC is refused.
+        hasDeleteModel: true,
+        deleteBlockedWhileLoaded: true,
+        loadRestartsEngine: true,
+        engineHub: {
+            label: 'Qualcomm Cloud AI',
+            url: 'https://github.com/qualcomm/cloud-ai-containers'
+        }
     }
 }

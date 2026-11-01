@@ -127,7 +127,8 @@ describe('engines a node cannot run', () => {
             ['ollama', 'running'],
             ['lm-studio', 'initializing'],
             ['llama-cpp', 'initializing'],
-            ['max', 'initializing']
+            ['max', 'initializing'],
+            ['qaic', 'initializing']
         ])
     })
 })

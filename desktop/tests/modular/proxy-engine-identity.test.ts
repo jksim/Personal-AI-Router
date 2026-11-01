@@ -19,19 +19,21 @@ import { engineManagerName } from '@/shared/utils/engines'
 
 describe('proxy engine identity', () => {
     it('declares the complete proxy set in stable order', () => {
-        expect(PROXY_ENGINES).toEqual(['ollama', 'lm-studio', 'llama-cpp', 'vllm', 'max'])
+        expect(PROXY_ENGINES).toEqual(['ollama', 'lm-studio', 'llama-cpp', 'vllm', 'max', 'qaic'])
         expect(PROXY_NODE_SOURCES).toEqual([
             'ollama-proxy',
             'lmstudio-proxy',
             'llamacpp-proxy',
             'vllm-proxy',
-            'max-proxy'
+            'max-proxy',
+            'qaic-proxy'
         ])
         expect(isProxyEngine('ollama')).toBe(true)
         expect(isProxyEngine('lm-studio')).toBe(true)
         expect(isProxyEngine('llama-cpp')).toBe(true)
         expect(isProxyEngine('vllm')).toBe(true)
         expect(isProxyEngine('max')).toBe(true)
+        expect(isProxyEngine('qaic')).toBe(true)
     })
 
     it('round-trips engine, manager, and relay source identities', () => {
@@ -145,7 +147,8 @@ describe('proxy engine identity', () => {
                 proxyPort: 8080
             }),
             expect.objectContaining({ engineType: 'vllm', processStatus: 'not-installed' }),
-            expect.objectContaining({ engineType: 'max', processStatus: 'unsupported' })
+            expect.objectContaining({ engineType: 'max', processStatus: 'unsupported' }),
+            expect.objectContaining({ engineType: 'qaic', processStatus: 'unsupported' })
         ])
 
         const llamaModels = state

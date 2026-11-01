@@ -5,11 +5,18 @@ import { EngineType, ModelExpiry } from '@/shared/types/engines'
 
 // The engines `nvpair-engine-manager` ships a manifest for, and therefore the
 // only ones PAIR can install, run or route to.
-export const EngineTypes = ['ollama', 'lm-studio', 'llama-cpp', 'vllm', 'max'] as const
+export const EngineTypes = ['ollama', 'lm-studio', 'llama-cpp', 'vllm', 'max', 'qaic'] as const
 
 // Kept as a distinct export so a future engine can ship behind it rather than
 // appearing the moment its type exists.
-export const EnabledEngineTypes: EngineType[] = ['ollama', 'lm-studio', 'llama-cpp', 'vllm', 'max']
+export const EnabledEngineTypes: EngineType[] = [
+    'ollama',
+    'lm-studio',
+    'llama-cpp',
+    'vllm',
+    'max',
+    'qaic'
+]
 
 /**
  * Engines whose model list is read from disk, so it is available while the engine
@@ -17,7 +24,7 @@ export const EnabledEngineTypes: EngineType[] = ['ollama', 'lm-studio', 'llama-c
  * cleared when it stops. Stopped engines keep that inventory internally; the UI
  * exposes model controls only while enabled.
  */
-export const EnginesListingModelsWhenStopped: readonly EngineType[] = ['vllm', 'max']
+export const EnginesListingModelsWhenStopped: readonly EngineType[] = ['vllm', 'max', 'qaic']
 
 /**
  * How `nvpair-engine-manager` spells each engine on the wire. This is the
@@ -29,7 +36,8 @@ export const EngineManagerNames = {
     'lm-studio': 'lmstudio',
     'llama-cpp': 'llamacpp',
     vllm: 'vllm',
-    max: 'max'
+    max: 'max',
+    qaic: 'qaic'
 } as const satisfies Record<EngineType, string>
 
 export const EngineSources = ['bundled', 'detected', 'installed'] as const
@@ -39,7 +47,8 @@ export const EngineDisplayNames: Record<EngineType, string> = {
     'lm-studio': 'LM Studio',
     'llama-cpp': 'llama.cpp',
     vllm: 'vLLM',
-    max: 'MAX'
+    max: 'MAX',
+    qaic: 'Qualcomm AI 100'
 } as const
 
 /** Default docs/install URLs for built-in backends. Single source of truth for UI and adapter buildInfo(). */
@@ -57,6 +66,10 @@ export const EngineDefaultLinks: Record<EngineType, { docsUrl: string; installUr
     max: {
         docsUrl: 'https://docs.modular.com/max/',
         installUrl: 'https://docs.modular.com/max/packages'
+    },
+    qaic: {
+        docsUrl: 'https://qualcomm.github.io/cloud-ai-sdk-pages/latest/',
+        installUrl: 'https://github.com/qualcomm/cloud-ai-containers'
     }
 } as const
 

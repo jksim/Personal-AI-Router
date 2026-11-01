@@ -195,7 +195,8 @@ function emptyEngines(): Record<ProxyEngine, EnginePresence> {
         'lm-studio': emptyPresence(),
         'llama-cpp': emptyPresence(),
         vllm: emptyPresence(),
-        max: emptyPresence()
+        max: emptyPresence(),
+        qaic: emptyPresence()
     }
 }
 
@@ -985,7 +986,8 @@ class ModularBridgeState {
         'lm-studio': 0,
         'llama-cpp': 0,
         vllm: 0,
-        max: 0
+        max: 0,
+        qaic: 0
     }
     private selfId: string | null = null
     /**
