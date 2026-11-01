@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"nvpair-shared/engines"
 	"nvpair-shared/httpcon"
 )
 
@@ -248,6 +249,11 @@ func (e *Executor) doStart(ctx context.Context, st *engineState, engine string, 
 	}
 	if err := e.qaicGate(engine, e.selectedLaunchModel(engine, st)); err != nil {
 		return err
+	}
+	if engine == engines.NameQaic {
+		if err := refreshQaicLauncher(st.installDir); err != nil {
+			return fmt.Errorf("refresh the Qualcomm launcher: %w", err)
+		}
 	}
 
 	// Report the start while it runs, which for vLLM can be minutes of
