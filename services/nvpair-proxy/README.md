@@ -119,8 +119,8 @@ The route table is a **classifier, not an allowlist**. An unlisted path is
 forwarded verbatim, which is how `/api/show`, `/api/pull`, `/api/ps`,
 `/api/version` and `OPTIONS` preflights keep working.
 
-The broker enables all five facades by default. Local llama.cpp-compatible
-clients use `8080`, while the managed `llama-server` stays on `8081`. vLLM clients use `8000`, while the managed `vllm serve` stays on `8001`. MAX clients use `8200`, while the managed `max serve` stays on `8201`.
+The broker enables all six facades by default. Local llama.cpp-compatible
+clients use `8080`, while the managed `llama-server` stays on `8081`. vLLM clients use `8000`, while the managed `vllm serve` stays on `8001`. MAX clients use `8200`, while the managed `max serve` stays on `8201`. Qualcomm engine clients use `8100`, while the managed container stays on `8101`.
 `--proxy-engines` can restrict a standalone broker or TUI to a subset.
 
 ### HTTP Reverse Proxy

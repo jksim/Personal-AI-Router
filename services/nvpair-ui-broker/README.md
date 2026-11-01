@@ -145,7 +145,7 @@ metadata back for peer node inventory responses. Spawning it is optional: if no 
 is resolved and no explicit path was given, the broker continues without it.
 
 **Engine advertising.** The broker runs an internal 5 s poll loop against local
-Ollama (`GET /`), LM Studio (`GET /v1/models`), llama.cpp (`GET /health`), vLLM (`GET /health`), and MAX (`GET /health`)
+Ollama (`GET /`), LM Studio (`GET /v1/models`), llama.cpp (`GET /health`), vLLM (`GET /health`), MAX (`GET /health`), and the Qualcomm engine (`GET /health`)
 at their configured backend ports and reconciles this node's engine registration
 with the scanner daemon:
 
@@ -217,7 +217,7 @@ Two classes of proxy notification are **not** re-emitted under any
 telemetry, and discovery snapshot. It smooths fresh utilization into pressure
 0–3, uses neutral pressure 1 for invalid/missing/older-than-10-second samples,
 and orders by `pending + gpuPressure`, then pressure, then stable UUID. Load is
-node-wide across Ollama, LM Studio, llama.cpp, vLLM, and MAX because they normally contend
+node-wide across Ollama, LM Studio, llama.cpp, vLLM, MAX, and the Qualcomm engine because they normally contend
 for the same resources. Each engine-specific `schedule:priority` carries
 `{engine,nodes,ranks}` and refreshes when order, pending counts, or pressure
 changes. The broker caches, generation-orders, and replays the full
@@ -562,6 +562,10 @@ The same broker-local status, subscription, and port-setting methods apply to `l
 
 The MAX facade of the same `nvpair-proxy` process, on port `:8200` with the managed MAX engine on `:8201`. The broker answers `get-status`, the subscription methods and `set-port` for every engine from one handler parameterised by the engine, so this surface is the LM Studio one with the prefix changed. MAX is *adopted* rather than moved: a listener already on `:8200` may be a user's own `max serve`, so the broker plans around it instead of relocating it.
 
+#### `qaic-proxy:get-status` / `qaic-proxy:subscribe` / `qaic-proxy:unsubscribe` / `qaic-proxy:<method>` (generic relay)
+
+The Qualcomm engine facade of the same `nvpair-proxy` process, on compatibility port `:8100` with the managed container on `:8101`. It is the MAX surface with the prefix changed. The engine is *managed*: PAIR's own launcher runs it, so nothing else is expected on its ports.
+
 #### `ollama-proxy:subscribe`
 
 Opts the peer into the `ollama-proxy:<event>` stream (off by default). On a fresh subscription the broker immediately replays the proxy's last `ready` payload as a baseline `ollama-proxy:ready` (if the proxy has come up), so a subscriber learns the port without a separate `ollama-proxy:get-status`.
@@ -741,8 +745,8 @@ Attach to a pre-existing endpoint:
 ## Integration and configuration boundaries
 
 - **Engine-advertise control surface.** Engine registration is auto-driven only:
-  the broker tracks local Ollama, LM Studio, llama.cpp, vLLM, and MAX and registers `ol`,
-  `lm`, `lc`, `vl`, or `mx` with the daemon while each is up. There's no manual-advertise
+  the broker tracks local Ollama, LM Studio, llama.cpp, vLLM, MAX, and the Qualcomm engine and registers `ol`,
+  `lm`, `lc`, `vl`, `mx`, or `qa` with the daemon while each is up. There's no manual-advertise
   RPC (custom service, port, name, or TXT), and no way to advertise anything
   other than the detected engines.
 - **Node-info integration.** The broker passes node-info its cluster directory
