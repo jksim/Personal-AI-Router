@@ -9,13 +9,15 @@ import lmStudioIcon from '@/ui/assets/engine-icons/lm-studio.png?inline'
 import llamaCppIcon from '@/ui/assets/engine-icons/llama-cpp.svg?inline'
 import vllmIcon from '@/ui/assets/engine-icons/vllm.svg?inline'
 import maxIcon from '@/ui/assets/engine-icons/max.svg?inline'
+import qaicIcon from '@/ui/assets/engine-icons/qaic.svg?inline'
 
 const engineIcons: Record<EngineType, string> = {
     ollama: ollamaIcon,
     'lm-studio': lmStudioIcon,
     'llama-cpp': llamaCppIcon,
     vllm: vllmIcon,
-    max: maxIcon
+    max: maxIcon,
+    qaic: qaicIcon
 }
 
 export default function EngineIcon({ type, size = 32 }: { type: EngineType; size?: number }) {
