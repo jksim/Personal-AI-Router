@@ -41,6 +41,9 @@ type manualNodeStatus struct {
 	MaxUp                bool                         `json:"max_up"`
 	MaxPort              int                          `json:"max_port"`
 	MaxModels            []string                     `json:"max_models,omitempty"`
+	QaicUp               bool                         `json:"qaic_up"`
+	QaicPort             int                          `json:"qaic_port"`
+	QaicModels           []string                     `json:"qaic_models,omitempty"`
 	NodeInfoPort         int                          `json:"node_info_port"`
 	GPUs                 []GPUInfo                    `json:"gpus"`
 	CPU                  *CPUInfo                     `json:"cpu"`
@@ -264,7 +267,7 @@ func manualToEnriched(s manualNodeStatus, receivedAt time.Time) EnrichedNode {
 		HostUUID:             hostUUID,
 		Host:                 s.Address,
 		Port:                 s.NodeInfoPort,
-		Models:               mergeModels(s.OllamaModels, s.LMStudioModels, s.MaxModels),
+		Models:               mergeModels(s.OllamaModels, s.LMStudioModels, s.MaxModels, s.QaicModels),
 		ModelsByEngine:       manualModelsByEngine(s),
 	}
 	if s.IdentityVerification == noderec.IdentityPinned {
@@ -299,7 +302,7 @@ func manualToEnriched(s manualNodeStatus, receivedAt time.Time) EnrichedNode {
 
 // manualModelsByEngine builds the per-engine attribution for a manual node from
 // the per-engine lists the prober already collected, keyed by the same
-// engine-manager engine names discovered nodes use ("ollama", "lmstudio", "max") so the
+// engine-manager engine names discovered nodes use ("ollama", "lmstudio", "max", "qaic") so the
 // two discovery sources present ModelsByEngine identically. An engine with no
 // models adds no key; returns nil when neither engine reports any.
 func manualModelsByEngine(s manualNodeStatus) map[string][]string {
@@ -312,6 +315,9 @@ func manualModelsByEngine(s manualNodeStatus) map[string][]string {
 	}
 	if len(s.MaxModels) > 0 {
 		byEngine["max"] = s.MaxModels
+	}
+	if len(s.QaicModels) > 0 {
+		byEngine["qaic"] = s.QaicModels
 	}
 	if len(byEngine) == 0 {
 		return nil
@@ -387,6 +393,7 @@ func (b *Broker) bridgeManualNode(s manualNodeStatus, key string) {
 	b.bridgeToProxy(ollamaProxyProfile, s, key, s.OllamaUp, s.OllamaPort, s.OllamaModels)
 	b.bridgeToProxy(lmstudioProxyProfile, s, key, s.LMStudioUp, s.LMStudioPort, s.LMStudioModels)
 	b.bridgeToProxy(maxProxyProfile, s, key, s.MaxUp, s.MaxPort, s.MaxModels)
+	b.bridgeToProxy(qaicProxyProfile, s, key, s.QaicUp, s.QaicPort, s.QaicModels)
 }
 
 // bridgeToProxy requests the node's addition when its engine is reachable, or removal
@@ -419,6 +426,7 @@ func (b *Broker) removeManualNodeFromProxies(id string) {
 	b.queueManualProxyTarget(ollamaProxyProfile, id, nil)
 	b.queueManualProxyTarget(lmstudioProxyProfile, id, nil)
 	b.queueManualProxyTarget(maxProxyProfile, id, nil)
+	b.queueManualProxyTarget(qaicProxyProfile, id, nil)
 }
 
 func (b *Broker) queueManualProxyTarget(profile engineProxyProfile, key string, node *proxyManualNode) {
@@ -509,7 +517,7 @@ func (b *Broker) sendManualProxyTargets(profile engineProxyProfile) {
 // Facades are enabled after their handles are published. Force a replay after
 // startup so any add rejected during that interval is retried on the live facade.
 func (b *Broker) replayManualProxyTargets() {
-	for _, profile := range []engineProxyProfile{ollamaProxyProfile, lmstudioProxyProfile, maxProxyProfile} {
+	for _, profile := range []engineProxyProfile{ollamaProxyProfile, lmstudioProxyProfile, maxProxyProfile, qaicProxyProfile} {
 		bridge := &b.engineProxy(profile).manualBridge
 		bridge.mu.Lock()
 		for key, target := range bridge.targets {
