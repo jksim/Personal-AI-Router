@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 func ultraFixture(t *testing.T) string {
@@ -42,7 +43,7 @@ func ultraStatus(devicePath string) (qaicStatus, error) {
 // TestQAICSourceReportsOneCard is the end-to-end shape: four PCI functions in,
 // one accelerator out, with the card's total memory rather than one SoC's.
 func TestQAICSourceReportsOneCard(t *testing.T) {
-	source := &qaicSource{sysfsRoot: ultraFixture(t), devRoot: "/dev/accel", query: ultraStatus}
+	source := testQAICSource(ultraFixture(t), ultraStatus)
 
 	devices, err := source.Detect(context.Background())
 	if err != nil {
@@ -70,7 +71,7 @@ func TestQAICSourceReportsOneCard(t *testing.T) {
 // including the one this is being developed on.
 func TestQAICSourceAbsentHardware(t *testing.T) {
 	root := sysfsTree(t, pciDevice("0000:34:00.0", "0x17cb", "0x1103"))
-	source := &qaicSource{sysfsRoot: root, devRoot: "/dev/accel", query: ultraStatus}
+	source := testQAICSource(root, ultraStatus)
 
 	devices, err := source.Detect(context.Background())
 	if err != nil {
@@ -87,7 +88,7 @@ func TestQAICSourceAbsentHardware(t *testing.T) {
 // disappear from the UI because we could not open its device node.
 func TestQAICSourceUnreadableDevicesStillReportHardware(t *testing.T) {
 	denied := func(string) (qaicStatus, error) { return qaicStatus{}, errors.New("permission denied") }
-	source := &qaicSource{sysfsRoot: ultraFixture(t), devRoot: "/dev/accel", query: denied}
+	source := testQAICSource(ultraFixture(t), denied)
 
 	devices, err := source.Detect(context.Background())
 	if err != nil {
@@ -111,18 +112,17 @@ func TestQAICSourceUnreadableDevicesStillReportHardware(t *testing.T) {
 	}
 }
 
-// TestQAICSourceReportsNoLoadWhenModelLoaded reproduces the reading taken on
-// 2026-10-31 with Qualcomm's vLLM serving a 4-SoC QPC and the card idle: every
-// SoC reports all 16 NSPs reserved. Reserved is not busy, so the card must
-// report no load at all, while its memory use is still sampled.
-func TestQAICSourceReportsNoLoadWhenModelLoaded(t *testing.T) {
+// TestQAICSourceReportsZeroWhenModelLoaded uses the reading of 2026-10-31: a
+// 4-SoC QPC loaded and idle, every NSP reserved and the DRAM bandwidth 0. Reserved
+// is not busy, so the card reports 0 %, not 100 %. Memory use is still sampled.
+func TestQAICSourceReportsZeroWhenModelLoaded(t *testing.T) {
 	loaded := func(string) (qaicStatus, error) {
 		return qaicStatus{
 			BoardSerial: "ULTRA-0001", DramTotalKB: 31391744, DramFreeKB: 17858364,
-			NspTotal: 16, NspFree: 0, SkuName: "PCIe Ultra",
+			NspTotal: 16, NspFree: 0, DramBwKBps: 0, SkuName: "PCIe Ultra",
 		}, nil
 	}
-	source := &qaicSource{sysfsRoot: ultraFixture(t), devRoot: "/dev/accel", query: loaded}
+	source := testQAICSource(ultraFixture(t), loaded)
 
 	devices, err := source.Detect(context.Background())
 	if err != nil {
@@ -132,17 +132,71 @@ func TestQAICSourceReportsNoLoadWhenModelLoaded(t *testing.T) {
 		t.Fatalf("devices = %+v, want one card with no load", devices)
 	}
 
-	samples, err := source.Sample(context.Background())
-	if err != nil {
-		t.Fatalf("Sample() error = %v", err)
-	}
+	samples := sampleTwice(t, source)
 	if len(samples) != 1 {
-		t.Fatalf("got %d samples, want the card's memory sample", len(samples))
+		t.Fatalf("got %d samples, want the card's sample", len(samples))
 	}
-	if samples[0].Load.Valid {
-		t.Fatalf("load = %+v, want none: reserved NSPs are not busy NSPs", samples[0].Load)
+	if load := samples[0].Load; !load.Valid || load.Fraction != 0 {
+		t.Fatalf("load = %+v, want 0: reserved NSPs are not busy NSPs", load)
 	}
 	if want := uint64(4*(31391744-17858364)) * 1024; samples[0].MemoryUsedBytes != want {
 		t.Fatalf("memory used = %d, want %d", samples[0].MemoryUsedBytes, want)
 	}
+}
+
+// TestQAICSourceFirstSampleHasNoLoad: the reader starts at the first sample, so
+// that tick has no reading.
+func TestQAICSourceFirstSampleHasNoLoad(t *testing.T) {
+	source := testQAICSource(ultraFixture(t), ultraStatus)
+
+	samples, err := source.Sample(context.Background())
+	if err != nil {
+		t.Fatalf("Sample() error = %v", err)
+	}
+	if len(samples) != 1 || samples[0].Load.Valid {
+		t.Fatalf("samples = %+v, want one card with no load", samples)
+	}
+}
+
+// TestQAICSourceReportsBusyShare: one SoC of four generates, so 25 %.
+func TestQAICSourceReportsBusyShare(t *testing.T) {
+	oneBusy := func(path string) (qaicStatus, error) {
+		status, _ := ultraStatus(path)
+		if path == "/dev/accel/accel0" {
+			status.DramBwKBps = 14_000_000
+		}
+		return status, nil
+	}
+	source := testQAICSource(ultraFixture(t), oneBusy)
+
+	samples := sampleTwice(t, source)
+
+	if len(samples) != 1 {
+		t.Fatalf("got %d samples, want one card", len(samples))
+	}
+	if load := samples[0].Load; !load.Valid || load.Fraction != 0.25 {
+		t.Fatalf("load = %+v, want 0.25", load)
+	}
+}
+
+// testQAICSource does not start the reader's goroutine. The test calls readOnce.
+func testQAICSource(sysfsRoot string, query func(string) (qaicStatus, error)) *qaicSource {
+	source := newQAICSource(sysfsRoot, "/dev/accel", query, &fakeClock{now: time.Unix(0, 0)})
+	source.reader.start = func() {}
+	return source
+}
+
+// sampleTwice takes a first sample, lets the reader read once, and returns the
+// second sample.
+func sampleTwice(t *testing.T, source *qaicSource) []DeviceSample {
+	t.Helper()
+	if _, err := source.Sample(context.Background()); err != nil {
+		t.Fatalf("first Sample() error = %v", err)
+	}
+	source.reader.readOnce()
+	samples, err := source.Sample(context.Background())
+	if err != nil {
+		t.Fatalf("second Sample() error = %v", err)
+	}
+	return samples
 }

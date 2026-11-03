@@ -10,7 +10,9 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 )
 
 // Live tests against real Qualcomm hardware. Opt in with:
@@ -223,5 +225,32 @@ func TestLiveQAICInspect(t *testing.T) {
 		if !soc.Answered || !soc.HasHwmon || soc.UpstreamPort == "" {
 			t.Errorf("%s: want answered, with a qaic hwmon and an upstream port", soc.PCIAddress)
 		}
+	}
+}
+
+// TestLiveQAICBusy logs the card's utilization at each 1 s sample, as node-info
+// sees it. Send completions to the Qualcomm engine while it runs. Set
+// NVPAIR_LIVE_QAIC_SECS to change the 40 s it runs for.
+func TestLiveQAICBusy(t *testing.T) {
+	requireLiveQAIC(t)
+	secs := 40
+	if v, err := strconv.Atoi(os.Getenv("NVPAIR_LIVE_QAIC_SECS")); err == nil && v > 0 {
+		secs = v
+	}
+
+	source := newQAICSource(DefaultSysfsRoot, DefaultDevRoot, queryQAICStatus, systemClock{})
+	for i := 0; i < secs; i++ {
+		samples, err := source.Sample(context.Background())
+		if err != nil {
+			t.Fatalf("Sample: %v", err)
+		}
+		for _, sample := range samples {
+			if sample.Load.Valid {
+				t.Logf("%s %s %3.0f %%", time.Now().Format("15:04:05.00"), sample.StatsKey, sample.Load.Fraction*100)
+			} else {
+				t.Logf("%s %s no load", time.Now().Format("15:04:05.00"), sample.StatsKey)
+			}
+		}
+		time.Sleep(time.Second)
 	}
 }

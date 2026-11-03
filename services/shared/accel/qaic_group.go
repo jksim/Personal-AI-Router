@@ -17,9 +17,10 @@ import (
 // or the query failed — a common case, since the nodes are root-owned by
 // default.
 type qaicSoCStatus struct {
-	SoC       qaicSoC
-	Status    qaicStatus
-	HasStatus bool
+	SoC        qaicSoC
+	DevicePath string
+	Status     qaicStatus
+	HasStatus  bool
 }
 
 // qaicCard is one physical accelerator: the SoCs sharing a board serial, with
@@ -46,6 +47,9 @@ type qaicCard struct {
 	DramFreeKB  uint64
 	NspTotal    int
 	NspFree     int
+
+	// devicePaths are the device nodes of the members that answered.
+	devicePaths []string
 }
 
 // answered reports whether any SoC of the card returned its status.
@@ -133,6 +137,7 @@ func addSoC(card qaicCard, entry qaicSoCStatus) qaicCard {
 	if !entry.HasStatus {
 		return card
 	}
+	card.devicePaths = append(card.devicePaths, entry.DevicePath)
 	if card.SkuName == "" {
 		card.SkuName = entry.Status.SkuName
 	}
