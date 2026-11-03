@@ -11,7 +11,7 @@ import (
 )
 
 // NNC status query: the one transaction that yields everything this package
-// needs from a Qualcomm accelerator — board serial, memory, and NSP occupancy.
+// needs from a Qualcomm accelerator — board serial, memory, NSP occupancy and DRAM bandwidth.
 //
 // Layout comes from Qualcomm's QNncProtocol.h and QAicHostApiInfo.h (public,
 // BSD-3-Clause-Clear, in quic/software-kit-for-qualcomm-cloud-ai-100). Offsets
@@ -63,6 +63,7 @@ const (
 	offDramFreeKB        = 180
 	offNspTotal          = 190
 	offNspFree           = 191
+	offDramBwKBps        = 248
 	offSkuType           = 340
 )
 
@@ -101,6 +102,10 @@ type qaicStatus struct {
 	// NSPs while it is loaded, busy or idle, so the counts are not a load.
 	NspTotal uint8
 	NspFree  uint8
+
+	// DramBwKBps is the SoC's DRAM bandwidth in KB/s, averaged by the
+	// firmware over about 100 ms. It is 0 when a loaded program is idle.
+	DramBwKBps uint32
 
 	SkuType uint8
 	SkuName string
@@ -154,6 +159,7 @@ func decodeStatusResponse(payload []byte) (qaicStatus, error) {
 		DramFreeKB:  binary.LittleEndian.Uint32(payload[offDramFreeKB:]),
 		NspTotal:    payload[offNspTotal],
 		NspFree:     payload[offNspFree],
+		DramBwKBps:  binary.LittleEndian.Uint32(payload[offDramBwKBps:]),
 		SkuType:     sku,
 		SkuName:     name,
 	}, nil

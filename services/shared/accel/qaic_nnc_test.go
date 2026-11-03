@@ -26,10 +26,23 @@ func statusResponseFixture(mutate func(b []byte)) []byte {
 	b[offNspTotal] = 16
 	b[offNspFree] = 4
 	b[offSkuType] = skuPCIeUltra
+	// Generation on one SoC, run 10 on jksim-lnx2.
+	binary.LittleEndian.PutUint32(b[offDramBwKBps:], 16_200_000)
 	if mutate != nil {
 		mutate(b)
 	}
 	return b
+}
+
+// TestDecodeStatusDramBandwidth reads the DRAM bandwidth at byte 248, in KB/s.
+func TestDecodeStatusDramBandwidth(t *testing.T) {
+	status, err := decodeStatusResponse(statusResponseFixture(nil))
+	if err != nil {
+		t.Fatalf("decodeStatusResponse() error = %v", err)
+	}
+	if status.DramBwKBps != 16_200_000 {
+		t.Fatalf("DRAM bandwidth = %d KB/s, want 16200000", status.DramBwKBps)
+	}
 }
 
 // TestEncodeStatusRequest pins the request bytes exactly.
