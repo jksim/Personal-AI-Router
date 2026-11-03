@@ -30,14 +30,21 @@ type qaicSource struct {
 	// query reads one device's status. Injected so the source is testable
 	// without hardware.
 	query func(devicePath string) (qaicStatus, error)
+
+	reader *qaicReader
 }
 
 // NewQAICSource builds the source against the real system paths.
 func NewQAICSource() Source {
+	return newQAICSource(DefaultSysfsRoot, DefaultDevRoot, queryQAICStatus, systemClock{})
+}
+
+func newQAICSource(sysfsRoot, devRoot string, query func(string) (qaicStatus, error), clock qaicClock) *qaicSource {
 	return &qaicSource{
-		sysfsRoot: DefaultSysfsRoot,
-		devRoot:   DefaultDevRoot,
-		query:     queryQAICStatus,
+		sysfsRoot: sysfsRoot,
+		devRoot:   devRoot,
+		query:     query,
+		reader:    newQAICReader(query, clock),
 	}
 }
 
@@ -79,6 +86,14 @@ func (s *qaicSource) Sample(context.Context) ([]DeviceSample, error) {
 	if err != nil {
 		return nil, err
 	}
+	paths := make(map[string][]string, len(cards))
+	for _, card := range cards {
+		if card.answered() {
+			paths[qaicStatsKey(card)] = card.devicePaths
+		}
+	}
+	loads := s.reader.sample(paths)
+
 	samples := make([]DeviceSample, 0, len(cards))
 	for _, card := range cards {
 		if !card.answered() {
@@ -86,11 +101,11 @@ func (s *qaicSource) Sample(context.Context) ([]DeviceSample, error) {
 			// would be indistinguishable from a genuinely idle card.
 			continue
 		}
-		// No Load: the Qualcomm stack has no busy counter, and reserved NSPs
-		// are not busy NSPs.
+		key := qaicStatsKey(card)
 		used := (card.DramTotalKB - card.DramFreeKB) * 1024
 		samples = append(samples, DeviceSample{
-			StatsKey:        qaicStatsKey(card),
+			StatsKey:        key,
+			Load:            loads[key],
 			MemoryUsedBytes: used,
 		})
 	}
@@ -119,7 +134,8 @@ func (s *qaicSource) cards() ([]qaicCard, error) {
 	for _, soc := range socs {
 		entry := qaicSoCStatus{SoC: soc}
 		if node, ok := nodes[soc.BDF]; ok {
-			if status, err := s.query(filepath.Join(s.devRoot, node)); err == nil {
+			entry.DevicePath = filepath.Join(s.devRoot, node)
+			if status, err := s.query(entry.DevicePath); err == nil {
 				entry.Status = status
 				entry.HasStatus = true
 			}
