@@ -3,14 +3,14 @@
   "services": "0.8.0",
   "components": {
     "nvpair-proxy": "1.6.0",
-    "nvpair-node-info": "0.14.1",
+    "nvpair-node-info": "0.15.0",
     "nvpair-node-scanner": "0.22.0",
     "nvpair-manual-nodes": "0.14.0",
     "nvpair-workload-manager": "0.15.0",
     "nvpair-errors": "0.7.5",
     "nvpair-node-settings": "1.0.5",
     "nvpair-ui-broker": "1.5.0",
-    "nvpair-engine-manager": "0.23.0",
+    "nvpair-engine-manager": "0.23.1",
     "nvpair-cluster-manager": "1.1.6",
     "nvpair-job-scheduler": "0.7.0",
     "nvpair-tui": "1.2.0"
