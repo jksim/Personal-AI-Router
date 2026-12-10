@@ -374,10 +374,15 @@ func TestManagedLMStudioConcurrentReady_WaitsForFallbackRebind(t *testing.T) {
 			}
 			count++
 			requests <- msg.Method
+			// A late rebind can reach this fake after the test closes its pipe,
+			// so a closed pipe ends the loop instead of failing a finished test.
 			if msg.Method == lmstudioSetPort && count == 1 {
-				assert.NoError(t, codec.RespondError(msg.ID, -32000, "occupied"))
+				err = codec.RespondError(msg.ID, -32000, "occupied")
 			} else {
-				assert.NoError(t, codec.Respond(msg.ID, proxyReadyParams{Port: managedLMStudioBackendStart + 1}))
+				err = codec.Respond(msg.ID, proxyReadyParams{Port: managedLMStudioBackendStart + 1})
+			}
+			if !assertRPCRead(t, err) {
+				return
 			}
 		}
 	}()
