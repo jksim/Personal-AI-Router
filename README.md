@@ -333,8 +333,9 @@ the [Release notes](docs/release-notes.mdx).
 
 Known issues in v0.9.0:
 
-- The terminal interface says "PAIR 1.1.1 is available". This build already
-  contains 1.1.1, so ignore the notice.
+- The terminal interface says that a newer PAIR is available, because it
+  compares the fork's version with upstream's. Upstream releases after 1.1.1
+  are not in this build. The fork adds them in a later release.
 - **Settings → Service** shows "Error checking for updates", because the fork's
   builds have no update feed.
 - If another program uses port 8200, PAIR moves MAX's proxy to the next free
