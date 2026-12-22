@@ -1,6 +1,6 @@
 ---
 title: Managing Engines in NVIDIA PAIR
-description: Install, start, stop, update, and remove Ollama, LM Studio, llama.cpp, and vLLM on a PAIR node.
+description: Install, start, stop, update, and remove Ollama, LM Studio, llama.cpp, vLLM, MAX, and the Qualcomm engine on a PAIR node.
 ---
 
 {/*
@@ -249,6 +249,24 @@ that time. In the TUI, press **Shift+U** after the cooldown.
 | LM Studio | The stable release for the installed product and platform. LM Studio's desktop app and its headless daemon (`llmster`) have separate releases. PAIR can update its own headless installation. If the daemon is still running after a PAIR reinstall, PAIR verifies that the running executable belongs to the retained installation before offering **Update**. |
 | llama.cpp | The latest stable upstream build. For managed installs, PAIR needs matching archives and checksums for your platform and CUDA variant. A CUDA build can move to a newer CUDA release with the same major version, such as 13.4 to 13.5, when both the server and CUDA runtime archives are published for it. When those files are unavailable, it can offer the bundled build if that build is newer than yours. |
 | vLLM | For a managed install, the newest stable release with compatible packages. Linux needs a wheel supported by the installed NVIDIA driver. Apple Silicon needs matching vLLM and vLLM-Metal wheels. For an external install, PAIR checks the upstream release for that platform. |
+| MAX | The newest stable `max` release on PyPI that has a wheel for this node's Python and glibc. PAIR never offers a pre-release or a yanked release. |
+
+The Qualcomm engine has no update. PAIR pins its container by digest, so only
+a new PAIR release can change it.
+
+PAIR rebuilds MAX in place and needs about 2 GB of free space for the new
+copy. If MAX was running, PAIR restarts it and sends it one short test request,
+because a MAX release can pass its health check and still stop on the first
+request. The previous installation returns if the download, the version check,
+the restart, or the test request fails. If MAX is stopped, PAIR checks the
+installed version only. An image or audio model gets no test request. PAIR verifies
+vLLM's packages against recorded checksums. It does not do this for MAX's
+packages, which come from PyPI over HTTPS, the same as in a first install.
+
+PAIR v0.7.0 and later record each engine they install. A MAX that an earlier
+version installed has no record, so PAIR shows **Get update** for it. To let
+PAIR update that copy, uninstall MAX in PAIR and install it again. Your
+downloaded models stay.
 
 On Windows, uninstalling PAIR and answering **No** to removing data retains installed engine files
 and models. Setup asks PAIR to exit and waits for its engines to stop. If a

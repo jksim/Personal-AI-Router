@@ -135,6 +135,24 @@ func TestEngineUpdates_ApplyManagedReleaseOnSelectedNode(t *testing.T) {
 		`{"opId":"test-update","status":{"engine":"ollama","installed":true}}`)
 }
 
+func TestEngineUpdates_OfferMAXButNotTheQualcommEngine(t *testing.T) {
+	client, broker := engineUpdateBroker(t)
+	d := newNodeDetail(client, nodeRow{key: "self", name: "my-node", self: true, presence: presenceOnline})
+	d.SetSize(120, 30)
+	d.update(detailEnginesMsg{engines: []engineStatus{
+		{Engine: "max", DisplayName: "MAX", Installed: true, Update: &engineUpdateOffer{
+			CurrentVersion: "26.5.0", LatestVersion: "26.8.0", InstallType: "managed",
+		}},
+		{Engine: "qaic", DisplayName: "Qualcomm AI 100", Installed: true},
+	}})
+
+	assert.Contains(t, d.View(), "26.8.0")
+	assert.Nil(t, d.engineUpdateOffer("qaic"), "the Qualcomm engine has no updater")
+	assert.NotContains(t, d.View(), "Update check failed.")
+	answerUpdateCall(t, d.handleKeyForTest(t, "U"), broker, "engine:update", map[string]string{"engine": "max"},
+		rpc.Message{Result: json.RawMessage(`{"engine":"max","installed":true}`)})
+}
+
 func TestEngineUpdates_ShowExternalInstructionsForThePairedNode(t *testing.T) {
 	d := remoteDetail()
 	d.client, d.node.membership = engineUpdateClient(t), membershipMember

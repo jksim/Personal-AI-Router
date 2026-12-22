@@ -53,6 +53,24 @@ describe('engine update offers reported by an engine manager', () => {
         expect(patches).toEqual(['1.2.0', null])
     })
 
+    it('publishes a MAX offer, and nothing for the Qualcomm engine, which has no updater', () => {
+        const max = {
+            currentVersion: '26.5.0',
+            latestVersion: '26.8.0',
+            releaseUrl: 'https://pypi.org/project/max/26.8.0/',
+            installType: 'managed'
+        }
+
+        state.applyEngineManagerStatus({ engine: 'max', installed: true, update: max })
+        state.applyEngineManagerStatus({ engine: 'qaic', installed: true })
+
+        const initial = state.getEngineInitialState()
+        expect(initial.updateAvailable).toEqual([{ ...max, nodeId: 'local', engineType: 'max' }])
+        const qualcomm = initial.statuses.find(item => item.engineType === 'qaic')
+        expect(qualcomm).toBeDefined()
+        expect(qualcomm?.updateCheckFailure).toBeUndefined()
+    })
+
     it('publishes a failed check separately from the confirmed offer and clears it on recovery', () => {
         const failure = {
             reason: 'github-rate-limit',
