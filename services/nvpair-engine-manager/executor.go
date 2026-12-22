@@ -190,6 +190,8 @@ type Executor struct {
 	// actionTimeout bounds ordinary engine actions and CLI-driven model pulls so
 	// a hung engine can't park the goroutine or starve the caller forever.
 	actionTimeout time.Duration
+	// testRequestTimeout bounds the request that checks an updated MAX.
+	testRequestTimeout time.Duration
 	// pullProgressTimeout bounds how long a streaming HTTP model pull may go
 	// without advancing a layer/file byte count. Advancing progress refreshes
 	// the deadline, allowing large active downloads to exceed actionTimeout.
@@ -243,6 +245,7 @@ func NewExecutor(reg *Registry, reporter *Reporter, emit func(string, any), base
 		desired:             newDesiredStateStore(baseDir),
 		detectTimeout:       30 * time.Second,
 		actionTimeout:       30 * time.Minute,
+		testRequestTimeout:  2 * time.Minute,
 		pullProgressTimeout: 30 * time.Minute,
 		pullStartTimeout:    30 * time.Second,
 		pullCleanupTimeout:  5 * time.Second,
@@ -348,8 +351,8 @@ func (e *Executor) state(engine string) (*engineState, error) {
 		switch engine {
 		case "ollama", "llamacpp":
 			err = recoverStagedEngineInstall(st)
-		case "vllm":
-			err = recoverVLLMUpdate(installDir)
+		case "vllm", "max":
+			err = recoverVenvUpdate(installDir, engine)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("recover %s installation: %w", m.DisplayName, err)

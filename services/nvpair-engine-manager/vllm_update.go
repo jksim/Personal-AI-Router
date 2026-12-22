@@ -18,7 +18,9 @@ import (
 	"nvpair-shared/engines"
 )
 
-func managedVLLMBinary(st *engineState, bin string) bool {
+// managedVenvBinary reports whether PAIR may replace this Python engine without
+// touching a model store.
+func managedVenvBinary(st *engineState, bin string) bool {
 	if !managedUpdateBinary(st, bin) {
 		return false
 	}
@@ -57,7 +59,7 @@ func (e *Executor) UpdateVLLM(ctx context.Context) error {
 }
 
 func (e *Executor) updateVLLM(ctx context.Context, st *engineState) error {
-	bin, _, err := e.managedUpdateTarget(ctx, st, managedVLLMBinary)
+	bin, _, err := e.managedUpdateTarget(ctx, st, managedVenvBinary)
 	if err != nil {
 		return err
 	}
@@ -138,38 +140,7 @@ func (e *Executor) updateVLLM(ctx context.Context, st *engineState) error {
 	}
 	recipe.Run = append(slices.Clone(inst.Run[:len(inst.Run)-1]), target)
 	recipe.Run = append(recipe.Run, files...)
-	// Fetch and verify the pinned bootstrap before interrupting inference.
-	archive, err := e.download(ctx, engines.NameVLLM, inst.Fetch)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(archive)
-	active, running, err := e.managedUpdateTarget(ctx, st, managedVLLMBinary)
-	if err != nil {
-		return err
-	}
-	if bin != active {
-		return errors.New("the detected vLLM installation changed during the update")
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if running {
-		if err := e.doStop(st, engines.NameVLLM); err != nil {
-			return err
-		}
-	}
-	restart := func(ctx context.Context) error {
-		if !running || e.shuttingDown.Load() || e.stopWaiting(st) {
-			return nil
-		}
-		return e.doStart(ctx, st, engines.NameVLLM, startOpts{RequireOwned: true})
-	}
-	err = rebuildVLLMInstall(st.installDir, func() error {
-		e.emitInstallProgress(engines.NameVLLM, "installing", 0)
-		if err := e.runInstallCommand(ctx, &recipe, map[string]string{"install_dir": st.installDir, "download": archive}, guard); err != nil {
-			return err
-		}
+	return e.applyVenvUpdate(ctx, st, guard, &recipe, bin, func(ctx context.Context) error {
 		versions, err := installedVLLMVersions(ctx, bin, metal)
 		if err != nil {
 			return err
@@ -179,13 +150,68 @@ func (e *Executor) updateVLLM(ctx context.Context, st *engineState) error {
 		if core != target || metal && versions.Metal != target {
 			return fmt.Errorf("installed vLLM does not match the pinned release %s", target)
 		}
-		return ctx.Err()
-	}, func() error { return restart(ctx) })
+		return nil
+	}, nil, func(ctx context.Context) bool {
+		original, err := installedVLLMVersions(ctx, bin, metal)
+		return err == nil && original == installed
+	})
+}
+
+// applyVenvUpdate replaces a managed Python engine (vLLM or MAX) with the one
+// recipe installs. verify checks the new install, and serves, if set, checks an
+// engine that ran before the update. restored reports whether the original
+// install is back after a failure.
+func (e *Executor) applyVenvUpdate(ctx context.Context, st *engineState, guard *os.File, recipe *Install, bin string, verify, serves func(context.Context) error, restored func(context.Context) bool) error {
+	engine, name := st.manifest.Engine, st.manifest.DisplayName
+	// Fetch and verify the pinned bootstrap before interrupting inference.
+	archive, err := e.download(ctx, engine, recipe.Fetch)
 	if err != nil {
-		// An unconfirmed rollback must never launch a partially built environment.
-		if original, probeErr := installedVLLMVersions(context.WithoutCancel(ctx), bin, metal); probeErr == nil && original == installed {
-			return errors.Join(err, restart(context.WithoutCancel(ctx)))
+		return err
+	}
+	defer os.Remove(archive)
+	active, running, err := e.managedUpdateTarget(ctx, st, managedVenvBinary)
+	if err != nil {
+		return err
+	}
+	if bin != active {
+		return fmt.Errorf("the detected %s installation changed during the update", name)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if running {
+		if err := e.doStop(st, engine); err != nil {
+			return err
 		}
+	}
+	restart := func(ctx context.Context) error {
+		if !running || e.shuttingDown.Load() || e.stopWaiting(st) {
+			return nil
+		}
+		return e.doStart(ctx, st, engine, startOpts{RequireOwned: true})
+	}
+	err = rebuildVenvInstall(st.installDir, engine, func() error {
+		e.emitInstallProgress(engine, "installing", 0)
+		if err := e.runInstallCommand(ctx, recipe, map[string]string{"install_dir": st.installDir, "download": archive}, guard); err != nil {
+			return err
+		}
+		if err := verify(ctx); err != nil {
+			return err
+		}
+		return ctx.Err()
+	}, func() error {
+		if err := restart(ctx); err != nil || !running || serves == nil {
+			return err
+		}
+		if err := serves(ctx); err != nil {
+			// The engine can still be up, and its files are about to move.
+			return errors.Join(err, e.doStop(st, engine))
+		}
+		return nil
+	})
+	// An unconfirmed rollback must never launch a partially built environment.
+	if err != nil && restored(context.WithoutCancel(ctx)) {
+		return errors.Join(err, restart(context.WithoutCancel(ctx)))
 	}
 	return err
 }
@@ -221,31 +247,32 @@ func writeVLLMRequirements(dir, lock string, metal bool) ([]string, error) {
 	return []string{wheelFile, sourceFile}, nil
 }
 
-const vllmPendingMarker = ".nvpair-vllm-update-in-progress"
+// The name is vLLM's, so an update that an earlier build left is still found.
+const venvPendingMarker = ".nvpair-vllm-update-in-progress"
 
 // Python environments have absolute interpreter paths and console scripts.
 // Build at the final path, keeping the entire original tree for rollback.
-func rebuildVLLMInstall(dir string, build, start func() error) error {
-	if !filepath.IsAbs(dir) || !isEngineUpdateBackup(dir, engines.NameVLLM) {
-		return errors.New("cannot rebuild an unowned vLLM installation")
+func rebuildVenvInstall(dir, engine string, build, start func() error) error {
+	if !filepath.IsAbs(dir) || !isEngineUpdateBackup(dir, engine) {
+		return fmt.Errorf("cannot rebuild an unowned %s installation", engine)
 	}
-	marker, err := readEngineInstallMarker(dir, engines.NameVLLM)
+	marker, err := readEngineInstallMarker(dir, engine)
 	if err != nil {
 		return err
 	}
 	backup := dir + ".update-backup"
-	if err := discardEngineUpdateBackup(dir, engines.NameVLLM); err != nil {
+	if err := discardEngineUpdateBackup(dir, engine); err != nil {
 		return err
 	}
 	if _, err := os.Lstat(backup); !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("vLLM update backup location %s is occupied", backup)
+		return fmt.Errorf("%s update backup location %s is occupied", engine, backup)
 	}
-	prepared, err := os.MkdirTemp(filepath.Dir(dir), ".vllm-update-*")
+	prepared, err := os.MkdirTemp(filepath.Dir(dir), "."+engine+"-update-*")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(prepared)
-	if err := os.WriteFile(filepath.Join(prepared, vllmPendingMarker), marker, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(prepared, venvPendingMarker), marker, 0o600); err != nil {
 		return err
 	}
 	if err := renameEngineDirectory(dir, backup); err != nil {
@@ -257,30 +284,30 @@ func rebuildVLLMInstall(dir string, build, start func() error) error {
 	err = build()
 	if err == nil {
 		// Only a verified complete install can lose its pending marker.
-		err = os.Rename(filepath.Join(dir, vllmPendingMarker), installMarkerPath(dir))
+		err = os.Rename(filepath.Join(dir, venvPendingMarker), installMarkerPath(dir))
 	}
 	if err == nil {
 		err = start()
 	}
 	if err != nil {
 		if moveErr := renameEngineDirectory(dir, prepared); moveErr != nil {
-			return errors.Join(err, fmt.Errorf("move failed vLLM aside; previous copy at %s: %w", backup, moveErr))
+			return errors.Join(err, fmt.Errorf("move failed %s aside; previous copy at %s: %w", engine, backup, moveErr))
 		}
 		return errors.Join(err, renameEngineDirectory(backup, dir))
 	}
 	// Rename away from the recovery path before deleting the obsolete copy.
 	if err := renameEngineDirectory(backup, prepared); err != nil {
-		slog.Warn("could not retire previous vLLM installation", "err", err)
+		slog.Warn("could not retire previous engine installation", "engine", engine, "err", err)
 	}
 	return nil
 }
 
-func recoverVLLMUpdate(dir string) error {
+func recoverVenvUpdate(dir, engine string) error {
 	backup := dir + ".update-backup"
 	if !filepath.IsAbs(dir) {
 		return nil
 	}
-	if _, err := os.Lstat(dir + ".update-lock"); errors.Is(err, os.ErrNotExist) && !isEngineUpdateBackup(backup, engines.NameVLLM) {
+	if _, err := os.Lstat(dir + ".update-lock"); errors.Is(err, os.ErrNotExist) && !isEngineUpdateBackup(backup, engine) {
 		return nil
 	}
 	guard, err := lockEngineInstall(dir)
@@ -288,7 +315,7 @@ func recoverVLLMUpdate(dir string) error {
 		return err
 	}
 	defer guard.Close()
-	if !isEngineUpdateBackup(backup, engines.NameVLLM) {
+	if !isEngineUpdateBackup(backup, engine) {
 		return nil
 	}
 	fi, err := os.Lstat(dir)
@@ -298,25 +325,25 @@ func recoverVLLMUpdate(dir string) error {
 	if err != nil || !fi.IsDir() {
 		return err
 	}
-	pending := filepath.Join(dir, vllmPendingMarker)
+	pending := filepath.Join(dir, venvPendingMarker)
 	fi, err = os.Lstat(pending)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 4096 {
-		return errors.New("unrecognized vLLM update recovery marker")
+		return fmt.Errorf("unrecognized %s update recovery marker", engine)
 	}
-	oldMarker, err := readEngineInstallMarker(backup, engines.NameVLLM)
+	oldMarker, err := readEngineInstallMarker(backup, engine)
 	if err != nil {
 		return err
 	}
 	candidate, err := os.ReadFile(pending)
 	if err != nil || !bytes.Equal(candidate, oldMarker) {
-		return errors.New("vLLM update recovery marker does not match its backup")
+		return fmt.Errorf("%s update recovery marker does not match its backup", engine)
 	}
 	// Park the recognized partial tree before restoring the working one, so
 	// another interruption can still recover by observing the missing root.
-	park, err := os.MkdirTemp(filepath.Dir(dir), ".vllm-interrupted-*")
+	park, err := os.MkdirTemp(filepath.Dir(dir), "."+engine+"-interrupted-*")
 	if err != nil {
 		return err
 	}

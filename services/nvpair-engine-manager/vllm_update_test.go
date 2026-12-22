@@ -229,7 +229,7 @@ func TestRebuildVLLMInstall_RestoresOriginalWhenCandidateCannotStart(t *testing.
 	require.NoError(t, os.WriteFile(bin, []byte("old"), 0o600))
 	failure := errors.New("candidate model failed to load")
 
-	err := rebuildVLLMInstall(dir, func() error {
+	err := rebuildVenvInstall(dir, "vllm", func() error {
 		return os.WriteFile(bin, []byte("new"), 0o600)
 	}, func() error { return failure })
 
@@ -247,16 +247,16 @@ func TestRecoverVLLMUpdate_LeavesALiveRebuildAloneAndRestoresAnInterruptedOne(t 
 	marker, err := readEngineInstallMarker(backup, "vllm")
 	require.NoError(t, err)
 	require.NoError(t, os.Mkdir(dir, 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, vllmPendingMarker), marker, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, venvPendingMarker), marker, 0o600))
 	guard, err := lockEngineInstall(dir)
 	require.NoError(t, err)
 
-	assert.Error(t, recoverVLLMUpdate(dir))
+	assert.Error(t, recoverVenvUpdate(dir, "vllm"))
 	assert.DirExists(t, backup)
 	require.NoError(t, guard.Close())
-	require.NoError(t, recoverVLLMUpdate(dir))
+	require.NoError(t, recoverVenvUpdate(dir, "vllm"))
 
 	assert.FileExists(t, installMarkerPath(dir))
-	assert.NoFileExists(t, filepath.Join(dir, vllmPendingMarker))
+	assert.NoFileExists(t, filepath.Join(dir, venvPendingMarker))
 	assert.NoDirExists(t, backup)
 }

@@ -16,6 +16,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -639,6 +640,34 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"model": bstr(b, "model"), "object": "chat.completion",
 			"choices": []map[string]any{{"index": 0, "message": map[string]string{"role": "assistant", "content": "ok"}, "finish_reason": "stop"}}})
+	})
+	// The file test-request beside this binary says how completions fail, so an
+	// installer can plant a release that is healthy but cannot serve.
+	mux.HandleFunc("/v1/completions", func(w http.ResponseWriter, r *http.Request) {
+		var failure []byte
+		if exe, err := os.Executable(); err == nil {
+			failure, _ = os.ReadFile(filepath.Join(filepath.Dir(exe), "test-request"))
+		}
+		switch string(failure) {
+		case "crash":
+			os.Exit(1)
+		case "server error":
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		case "refusal":
+			http.Error(w, "unsupported", http.StatusBadRequest)
+			return
+		case "no answer":
+			// Reading the body lets the server notice that the client left.
+			_, _ = io.Copy(io.Discard, r.Body)
+			if exe, err := os.Executable(); err == nil {
+				_ = os.WriteFile(filepath.Join(filepath.Dir(exe), "test-request-received"), nil, 0o600)
+			}
+			<-r.Context().Done()
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"object": "text_completion", "choices": []map[string]any{{"index": 0, "text": "ok"}}})
 	})
 	mux.HandleFunc("/api/error", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)

@@ -190,7 +190,7 @@ func (e *Executor) Uninstall(ctx context.Context, engine string) error {
 			defer guard.Close()
 		}
 	}
-	if st.bundledInstall != nil && (engine == "ollama" || engine == "llamacpp" || engine == "vllm") {
+	if st.bundledInstall != nil && (engine == "ollama" || engine == "llamacpp" || engine == "vllm" || engine == "max") {
 		// An interrupted update can leave both the promoted installation and
 		// its backup. Explicit removal must retire that recovery path too.
 		if err := discardEngineUpdateBackup(st.installDir, engine); err != nil {

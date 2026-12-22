@@ -16,7 +16,11 @@
         "run": [
           "sh",
           "-c",
-          "set -e; mkdir -p '{install_dir}/uv'; tar -xzf '{download}' --strip-components=1 -C '{install_dir}/uv'; UV_CACHE_DIR='{install_dir}/cache' UV_PYTHON_INSTALL_DIR='{install_dir}/python' '{install_dir}/uv/uv' venv '{install_dir}/venv' --python 3.12; UV_CACHE_DIR='{install_dir}/cache' UV_PYTHON_INSTALL_DIR='{install_dir}/python' '{install_dir}/uv/uv' pip install --python '{install_dir}/venv/bin/python' 'max[serve]==26.5.0' 'nvidia-cublas-cu12' 'nvidia-cuda-nvrtc-cu12'; rm -rf '{install_dir}/cache'"
+          "set -e; mkdir -p \"$2/uv\"; tar -xzf \"$1\" --strip-components=1 -C \"$2/uv\"; export UV_CACHE_DIR=\"$2/cache\" UV_PYTHON_INSTALL_DIR=\"$2/python\"; \"$2/uv/uv\" venv \"$2/venv\" --python 3.12; \"$2/uv/uv\" pip install --python \"$2/venv/bin/python\" \"max[serve]==$3\" nvidia-cublas-cu12 nvidia-cuda-nvrtc-cu12; rm -rf \"$2/cache\"",
+          "max-install",
+          "{download}",
+          "{install_dir}",
+          "26.5.0"
         ],
         "mode": "user"
       },

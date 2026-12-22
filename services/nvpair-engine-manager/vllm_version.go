@@ -143,7 +143,7 @@ func (e *Executor) checkVLLMRelease(ctx context.Context, st *engineState, snapsh
 	}
 	var plan *vllmPlan
 	target, installType := "", "external"
-	if !snapshot.adopted && managedVLLMBinary(st, snapshot.binPath) {
+	if !snapshot.adopted && managedVenvBinary(st, snapshot.binPath) {
 		var reason string
 		var err error
 		plan, reason, err = e.managedVLLMPlan(ctx, st, snapshot.binPath, installed)
