@@ -20,25 +20,38 @@ SPDX-License-Identifier: Apache-2.0
 > **Do not report issues with this fork to NVIDIA.** Use this repository's issue
 > tracker, and see [SECURITY.md](SECURITY.md) for vulnerability reporting.
 >
-> **What this fork adds.** The current release, v0.7.1, is PAIR 1.0.0 with two
+> **What this fork adds.** The current release, v0.10.0, is PAIR 1.2.0 with three
 > additions:
 >
 > - **[Modular MAX](https://www.modular.com/) as a managed engine,** beside
->   Ollama, LM Studio and llama.cpp. PAIR installs it, supervises it, lists and
->   selects its models, and routes inference to it across the cluster with the
->   same model-aware routing, failover and mTLS. Linux x86-64 only.
+>   Ollama, LM Studio, llama.cpp and vLLM. PAIR installs it, supervises it,
+>   downloads its models and routes inference to it across the cluster with the
+>   same model-aware routing, failover and mTLS. Like vLLM, MAX serves one model
+>   at a time and loads the requested model on demand. PAIR also offers and
+>   installs MAX updates, and restores the old version if the new one cannot
+>   serve. Its facade is on port 8200 and its engine on 8201. Linux x86-64 only.
 > - **Qualcomm Cloud AI 100 detection.** PAIR reports an AI 100 card, with its
->   memory, temperature and power, to every node in the cluster, beside the
->   node's GPUs. The Qualcomm stack has no busy counter, so the card reports no
->   utilization. Linux only, because Qualcomm's `qaic` driver is Linux-only.
+>   memory and utilization, to every node in the cluster, beside the node's
+>   GPUs. The card has no busy counter, so PAIR measures its utilization from
+>   the DRAM bandwidth of each SoC. Linux only, because Qualcomm's `qaic` driver
+>   is Linux-only.
+> - **The Qualcomm engine.** PAIR installs Qualcomm's vLLM container, downloads
+>   models compiled for the card (QPCs) with a pinned SHA-256, runs one model at a
+>   time on the card, loads the requested model on demand, and routes requests
+>   to it across the cluster. Linux x86-64 only. The host needs preparing first;
+>   see [Preparing a host for the Qualcomm AI 100 engine](docs/qaic-host-setup.mdx).
 >
-> This branch also adds the **Qualcomm engine**: PAIR installs Qualcomm's vLLM
-> container, downloads models compiled for the card (QPCs) with a pinned SHA-256,
-> runs one model at a time on the card, and routes requests to it across the
-> cluster. Linux x86-64 only. The host needs preparing first; see
-> [Preparing a host for the Qualcomm AI 100 engine](docs/qaic-host-setup.mdx).
+> **Updating MAX.** PAIR v0.7.0 and later record each engine they install. If an
+> earlier version installed your MAX, uninstall MAX in PAIR and install it again
+> once, so that PAIR can update it. Your downloaded models stay. Read the known
+> issues under [Releases](#releases) before you update to MAX 26.8.0.
 >
-> The fork's version numbers are its own: 0.7.1 contains upstream 1.0.0. The
+> **Upgrading from v0.8.** MAX moved from ports 8000/8001 to 8200/8201, because
+> upstream's vLLM engine now uses 8000/8001. Point MAX clients at 8200. MAX and
+> the Qualcomm engine no longer keep a selected model: each starts with no
+> model and loads the model that the first request names.
+>
+> The fork's version numbers are its own: 0.10.0 contains upstream 1.2.0. The
 > release was tested on a Windows 11 node and an Ubuntu 24.04 node with an
 > RTX A4500 and an AI 100 Ultra, in one cluster.
 >
@@ -128,7 +141,7 @@ The fork uses the same app ID and data folder as official PAIR. Installing it
 **On Linux,** install the package from the directory you downloaded it into:
 
 ```bash
-sudo apt install ./NVPAIR-Setup-0.7.1-amd64.deb
+sudo apt install ./NVPAIR-Setup-0.10.0-amd64.deb
 ```
 
 This also upgrades an installed official PAIR package.
@@ -326,15 +339,35 @@ on. Upstream's changes are in
 [NVIDIA's releases](https://github.com/NVIDIA/Personal-AI-Router/releases) and
 the [Release notes](docs/release-notes.mdx).
 
-Known issues in v0.7.1:
+Known issues in v0.10.0:
 
-- The terminal interface says that a newer PAIR is available, because it
-  compares the fork's version with upstream's. Upstream releases after 1.2.0
-  are not in this build. The fork adds them in a later release.
+- The terminal interface says that PAIR 1.2.0 is available, because it compares
+  the fork's version with upstream's. This build already contains 1.2.0.
+  Upstream releases after 1.2.0 are not in this build. The fork adds them in a
+  later release.
 - **Settings → Service** shows "Error checking for updates", because the fork's
   builds have no update feed.
 - If another program uses port 8200, PAIR moves MAX's proxy to the next free
-  port. Copy MAX's URL from **Endpoints → API endpoints**.
+  port. Port 8100 works the same for the Qualcomm engine, and port 8000 for
+  vLLM. Copy the URL from **Endpoints → API endpoints**.
+- MAX 26.8.0 does not serve some small models that MAX 26.5.0 serves. This
+  comes from MAX, not from PAIR. Both workarounds were tested on a 20 GB
+  RTX A4500. Add the argument to MAX's launch arguments before you update.
+  - SmolLM2-135M runs out of GPU memory on the first request. Add
+    `--no-device-graph-capture`.
+  - Qwen2.5-0.5B-Instruct does not start. Add `--max-length 4096`.
+- If MAX is running during an update, PAIR restores the old version when the new
+  one cannot serve the current model. This took 3 to 9 minutes in tests, and
+  MAX does not serve during that time. PAIR tests only the current model.
+- vLLM 0.34 fails to start some models with a native context below 65,536
+  tokens, such as Qwen2.5-0.5B-Instruct. This comes from upstream PAIR, which
+  asks vLLM for a 65,536-token context. To work around it, add
+  `--max-model-len 4096` (or the model's native length) to vLLM's launch
+  arguments.
+- Qwen3 replies start with an empty `<think></think>`, even with `/no_think`.
+  PAIR passes the engine's reply unchanged.
+- The Qualcomm engine's catalog has one model, Qwen3-30B-A3B, which needs a
+  4-SoC card and the ACS kernel parameter.
 
 ## Roadmap
 
